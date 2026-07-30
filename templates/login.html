@@ -1,0 +1,19 @@
+{% extends 'layout.html' %}
+
+{% block content %}
+    <h2>Admin Login</h2>
+
+    <form method="POST">
+        <div style="margin-bottom: 15px;">
+            <label for="username">Username:</label><br>
+            <input type="text" id="username" name="username" required style="padding: 8px; width: 300px;">
+        </div>
+
+        <div style="margin-bottom: 15px;">
+            <label for="password">Password:</label><br>
+            <input type="password" id="password" name="password" required style="padding: 8px; width: 300px;">
+        </div>
+
+        <button type="submit" class="btn btn-primary">Login</button>
+    </form>
+{% endblock %}

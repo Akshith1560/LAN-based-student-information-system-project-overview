@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LAN Student Information System</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        nav { margin-bottom: 20px; background-color: #f4f4f4; padding: 10px; display: flex; justify-content: space-between; align-items: center;}
+        nav a { margin-right: 15px; text-decoration: none; color: #333; font-weight: bold;}
+        .flash { padding: 10px; margin-bottom: 20px; background-color: #d4edda; border-color: #c3e6cb; color: #155724; border-radius: 4px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background-color: #f2f2f2; }
+        .btn { padding: 8px 12px; text-decoration: none; border-radius: 4px; border: 1px solid #ccc; background-color: #f9f9f9; color: #333; cursor: pointer;}
+        .btn-primary { background-color: #007bff; color: white; border: none; }
+        .btn-danger { background-color: #dc3545; color: white; border: none; }
+        form.inline-form { display: inline; }
+        .search-bar { display: flex; gap: 10px; margin-bottom: 20px; }
+        .search-bar input { padding: 8px; width: 300px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>LAN-Based Student Information System</h1>
+        </header>
+
+        <nav>
+            <div>
+                <a href="{{ url_for('index') }}">Home</a>
+                {% if session.get('admin_logged_in') %}
+                    <a href="{{ url_for('add') }}">Add Student</a>
+                {% endif %}
+            </div>
+            <div>
+                {% if session.get('admin_logged_in') %}
+                    <span>Welcome, Admin | </span>
+                    <a href="{{ url_for('logout') }}">Logout</a>
+                {% else %}
+                    <a href="{{ url_for('login') }}">Admin Login</a>
+                {% endif %}
+            </div>
+        </nav>
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="flash">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <main>
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</body>
+</html>

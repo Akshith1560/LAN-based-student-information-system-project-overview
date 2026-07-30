@@ -1,0 +1,40 @@
+{% extends 'layout.html' %}
+
+{% block content %}
+    <h2>{{ action }} Student</h2>
+
+    <form method="POST" style="max-width: 500px;">
+        <div style="margin-bottom: 15px;">
+            <label for="student_id">Student ID:</label><br>
+            <input type="text" id="student_id" name="student_id" required value="{{ student['student_id'] if student else '' }}" style="padding: 8px; width: 100%;">
+        </div>
+
+        <div style="margin-bottom: 15px;">
+            <label for="first_name">First Name:</label><br>
+            <input type="text" id="first_name" name="first_name" required value="{{ student['first_name'] if student else '' }}" style="padding: 8px; width: 100%;">
+        </div>
+
+        <div style="margin-bottom: 15px;">
+            <label for="last_name">Last Name:</label><br>
+            <input type="text" id="last_name" name="last_name" required value="{{ student['last_name'] if student else '' }}" style="padding: 8px; width: 100%;">
+        </div>
+
+        <div style="margin-bottom: 15px;">
+            <label for="email">Email:</label><br>
+            <input type="email" id="email" name="email" value="{{ student['email'] if student else '' }}" style="padding: 8px; width: 100%;">
+        </div>
+
+        <div style="margin-bottom: 15px;">
+            <label for="course">Course:</label><br>
+            <input type="text" id="course" name="course" required value="{{ student['course'] if student else '' }}" style="padding: 8px; width: 100%;">
+        </div>
+
+        <div style="margin-bottom: 15px;">
+            <label for="year_level">Year Level:</label><br>
+            <input type="number" id="year_level" name="year_level" required value="{{ student['year_level'] if student else '' }}" min="1" max="10" style="padding: 8px; width: 100%;">
+        </div>
+
+        <button type="submit" class="btn btn-primary">{{ action }}</button>
+        <a href="{{ url_for('index') }}" class="btn">Cancel</a>
+    </form>
+{% endblock %}
