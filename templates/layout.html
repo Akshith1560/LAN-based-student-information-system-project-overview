@@ -4,50 +4,75 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LAN Student Information System</title>
+    <!-- Bootstrap CSS (Local for Offline Use) -->
+    <link href="{{ url_for('static', filename='css/bootstrap.min.css') }}" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/bootstrap-icons.css') }}">
     <style>
-        body { font-family: Arial, sans-serif; margin: 20px; }
-        .container { max-width: 1000px; margin: 0 auto; }
-        nav { margin-bottom: 20px; background-color: #f4f4f4; padding: 10px; display: flex; justify-content: space-between; align-items: center;}
-        nav a { margin-right: 15px; text-decoration: none; color: #333; font-weight: bold;}
-        .flash { padding: 10px; margin-bottom: 20px; background-color: #d4edda; border-color: #c3e6cb; color: #155724; border-radius: 4px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
-        th { background-color: #f2f2f2; }
-        .btn { padding: 8px 12px; text-decoration: none; border-radius: 4px; border: 1px solid #ccc; background-color: #f9f9f9; color: #333; cursor: pointer;}
-        .btn-primary { background-color: #007bff; color: white; border: none; }
-        .btn-danger { background-color: #dc3545; color: white; border: none; }
-        form.inline-form { display: inline; }
-        .search-bar { display: flex; gap: 10px; margin-bottom: 20px; }
-        .search-bar input { padding: 8px; width: 300px; }
+        body { background-color: #f8f9fa; }
+        .navbar-brand { font-weight: 600; }
+        .card { box-shadow: 0 4px 6px rgba(0,0,0,0.05); border: none; }
+        .table-hover tbody tr:hover { background-color: #f1f5f9; }
+        .main-container { margin-top: 30px; margin-bottom: 50px; }
     </style>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>LAN-Based Student Information System</h1>
-        </header>
-
-        <nav>
-            <div>
-                <a href="{{ url_for('index') }}">Home</a>
-                {% if session.get('admin_logged_in') %}
-                    <a href="{{ url_for('add') }}">Add Student</a>
-                {% endif %}
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+        <div class="container">
+            <a class="navbar-brand" href="{{ url_for('index') }}">
+                <i class="bi bi-mortarboard-fill me-2"></i>LAN SIS
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}">Students</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.endpoint == 'attendance_list' %}active{% endif %}" href="{{ url_for('attendance_list') }}">Attendance</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.endpoint == 'marks_list' %}active{% endif %}" href="{{ url_for('marks_list') }}">Marks</a>
+                    </li>
+                    {% if session.get('admin_logged_in') %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'add' %}active{% endif %}" href="{{ url_for('add') }}">
+                                <i class="bi bi-person-plus-fill me-1"></i>Add Student
+                            </a>
+                        </li>
+                    {% endif %}
+                </ul>
+                <ul class="navbar-nav">
+                    {% if session.get('admin_logged_in') %}
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="bi bi-person-circle me-1"></i>Admin
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="navbarDropdown">
+                                <li><a class="dropdown-item" href="{{ url_for('logout') }}">Logout</a></li>
+                            </ul>
+                        </li>
+                    {% else %}
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('login') }}">
+                                <i class="bi bi-box-arrow-in-right me-1"></i>Admin Login
+                            </a>
+                        </li>
+                    {% endif %}
+                </ul>
             </div>
-            <div>
-                {% if session.get('admin_logged_in') %}
-                    <span>Welcome, Admin | </span>
-                    <a href="{{ url_for('logout') }}">Logout</a>
-                {% else %}
-                    <a href="{{ url_for('login') }}">Admin Login</a>
-                {% endif %}
-            </div>
-        </nav>
+        </div>
+    </nav>
 
-        {% with messages = get_flashed_messages() %}
+    <div class="container main-container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
-                {% for message in messages %}
-                    <div class="flash">{{ message }}</div>
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category if category != 'message' else 'info' }} alert-dismissible fade show shadow-sm" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
                 {% endfor %}
             {% endif %}
         {% endwith %}
@@ -56,5 +81,8 @@
             {% block content %}{% endblock %}
         </main>
     </div>
+
+    <!-- Bootstrap Bundle with Popper (Local for Offline Use) -->
+    <script src="{{ url_for('static', filename='js/bootstrap.bundle.min.js') }}"></script>
 </body>
 </html>

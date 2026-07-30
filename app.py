@@ -1,13 +1,16 @@
 import sqlite3
 from flask import Flask, render_template, request, redirect, url_for, session, flash
+from werkzeug.security import generate_password_hash, check_password_hash
 import os
 
 app = Flask(__name__)
-app.secret_key = 'super_secret_lan_key' # In a real application, use a random secret key
+# Generate a secret key if not set in env (for production use real env var)
+app.secret_key = os.environ.get('SECRET_KEY', 'super_secret_lan_key_dev_only')
 
-# Configuration for Admin
-ADMIN_USERNAME = 'admin'
-ADMIN_PASSWORD = 'password' # In a real application, use hashed passwords
+# Configuration for Admin (In production, load this from DB or Env Vars)
+ADMIN_USERNAME = os.environ.get('ADMIN_USERNAME', 'admin')
+# The hash for 'password'. In production, you would never hardcode this, but create an admin setup script.
+ADMIN_PASSWORD_HASH = os.environ.get('ADMIN_PASSWORD_HASH', generate_password_hash('password'))
 
 def get_db_connection():
     conn = sqlite3.connect('database.db')
@@ -34,25 +37,25 @@ def login():
         username = request.form['username']
         password = request.form['password']
 
-        if username == ADMIN_USERNAME and password == ADMIN_PASSWORD:
+        if username == ADMIN_USERNAME and check_password_hash(ADMIN_PASSWORD_HASH, password):
             session['admin_logged_in'] = True
-            flash('Successfully logged in as Admin.')
+            flash('Successfully logged in as Admin.', 'success')
             return redirect(url_for('index'))
         else:
-            flash('Invalid username or password.')
+            flash('Invalid username or password.', 'danger')
 
     return render_template('login.html')
 
 @app.route('/logout')
 def logout():
     session.pop('admin_logged_in', None)
-    flash('Successfully logged out.')
+    flash('Successfully logged out.', 'info')
     return redirect(url_for('index'))
 
 @app.route('/add', methods=('GET', 'POST'))
 def add():
     if not session.get('admin_logged_in'):
-        flash('Unauthorized. Admin access required.')
+        flash('Unauthorized. Admin access required.', 'danger')
         return redirect(url_for('login'))
 
     if request.method == 'POST':
@@ -64,7 +67,7 @@ def add():
         year_level = request.form['year_level']
 
         if not student_id or not first_name or not last_name:
-            flash('Student ID, First Name, and Last Name are required.')
+            flash('Student ID, First Name, and Last Name are required.', 'warning')
         else:
             conn = get_db_connection()
             try:
@@ -73,10 +76,10 @@ def add():
                     (student_id, first_name, last_name, email, course, year_level)
                 )
                 conn.commit()
-                flash('Student added successfully.')
+                flash('Student added successfully.', 'success')
                 return redirect(url_for('index'))
             except sqlite3.IntegrityError:
-                flash(f'Student ID {student_id} already exists.')
+                flash(f'Student ID {student_id} already exists.', 'danger')
             finally:
                 conn.close()
 
@@ -85,14 +88,14 @@ def add():
 @app.route('/edit/<int:id>', methods=('GET', 'POST'))
 def edit(id):
     if not session.get('admin_logged_in'):
-        flash('Unauthorized. Admin access required.')
+        flash('Unauthorized. Admin access required.', 'danger')
         return redirect(url_for('login'))
 
     conn = get_db_connection()
     student = conn.execute('SELECT * FROM students WHERE id = ?', (id,)).fetchone()
 
     if student is None:
-        flash('Student not found.')
+        flash('Student not found.', 'warning')
         return redirect(url_for('index'))
 
     if request.method == 'POST':
@@ -104,7 +107,7 @@ def edit(id):
         year_level = request.form['year_level']
 
         if not student_id or not first_name or not last_name:
-            flash('Student ID, First Name, and Last Name are required.')
+            flash('Student ID, First Name, and Last Name are required.', 'warning')
         else:
             try:
                 conn.execute(
@@ -112,29 +115,59 @@ def edit(id):
                     (student_id, first_name, last_name, email, course, year_level, id)
                 )
                 conn.commit()
-                flash('Student updated successfully.')
+                flash('Student updated successfully.', 'success')
                 return redirect(url_for('index'))
             except sqlite3.IntegrityError:
-                flash(f'Student ID {student_id} already exists or error occurred.')
+                flash(f'Student ID {student_id} already exists or error occurred.', 'danger')
 
     conn.close()
     return render_template('form.html', action='Edit', student=student)
 
+@app.route('/attendance')
+def attendance_list():
+    conn = get_db_connection()
+    # Join attendance with students to get names
+    attendance_records = conn.execute('''
+        SELECT a.id, a.date, a.status, s.first_name, s.last_name, s.student_id
+        FROM attendance a
+        JOIN students s ON a.student_id = s.id
+        ORDER BY a.date DESC
+    ''').fetchall()
+    conn.close()
+    return render_template('attendance.html', records=attendance_records)
+
+@app.route('/marks')
+def marks_list():
+    conn = get_db_connection()
+    # Join marks with students to get names
+    marks_records = conn.execute('''
+        SELECT m.id, m.subject, m.score, m.max_score, s.first_name, s.last_name, s.student_id
+        FROM marks m
+        JOIN students s ON m.student_id = s.id
+        ORDER BY s.last_name ASC
+    ''').fetchall()
+    conn.close()
+    return render_template('marks.html', records=marks_records)
+
+
 @app.route('/delete/<int:id>', methods=('POST',))
 def delete(id):
     if not session.get('admin_logged_in'):
-        flash('Unauthorized. Admin access required.')
+        flash('Unauthorized. Admin access required.', 'danger')
         return redirect(url_for('login'))
 
     conn = get_db_connection()
     student = conn.execute('SELECT * FROM students WHERE id = ?', (id,)).fetchone()
 
     if student is None:
-        flash('Student not found.')
+        flash('Student not found.', 'warning')
     else:
+        # Cascade delete attendance and marks manually
+        conn.execute('DELETE FROM attendance WHERE student_id = ?', (id,))
+        conn.execute('DELETE FROM marks WHERE student_id = ?', (id,))
         conn.execute('DELETE FROM students WHERE id = ?', (id,))
         conn.commit()
-        flash('Student deleted successfully.')
+        flash('Student deleted successfully.', 'success')
 
     conn.close()
     return redirect(url_for('index'))
