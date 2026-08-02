@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LAN SIS - Public View</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+    <style>
+        body { background-color: #f8f9fa; }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm mb-4">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="{{ url_for('home') }}">
+                <i class="fa-solid fa-graduation-cap me-2"></i>LAN SIS (Read-Only)
+            </a>
+            <div class="d-flex">
+                <a href="{{ url_for('login') }}" class="btn btn-outline-light"><i class="fa-solid fa-lock me-2"></i>Admin/Faculty Login</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="row mb-4 align-items-center">
+            <div class="col-md-6">
+                <h2>Student Public Directory</h2>
+            </div>
+            <div class="col-md-6 text-end">
+                <form method="GET" action="{{ url_for('home') }}" class="d-flex justify-content-end">
+                    <div class="input-group shadow-sm" style="max-width: 400px;">
+                        <input type="text" class="form-control" name="search" placeholder="Search by name, roll, or branch..." value="{{ search }}">
+                        <button type="submit" class="btn btn-primary" aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i></button>
+                        {% if search %}
+                            <a href="{{ url_for('home') }}" class="btn btn-outline-secondary">Clear</a>
+                        {% endif %}
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-4 py-3">Roll No.</th>
+                                <th>Name</th>
+                                <th>Branch</th>
+                                <th>Sem & Sec</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for student in students %}
+                                <tr>
+                                    <td class="ps-4 fw-bold text-primary">{{ student.roll_number }}</td>
+                                    <td>{{ student.first_name }} {{ student.last_name }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ student.department.name }}</span></td>
+                                    <td>Sem {{ student.semester }} - Sec {{ student.section }}</td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="4" class="text-center py-5 text-muted">
+                                        <i class="fa-solid fa-folder-open fa-3x mb-3 opacity-50"></i>
+                                        <h5>No students found.</h5>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

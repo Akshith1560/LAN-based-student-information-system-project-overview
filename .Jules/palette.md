@@ -1,0 +1,3 @@
+## 2024-08-02 - Missing aria-labels on icon-only buttons in forms and tables
+**Learning:** Found a recurring pattern of icon-only buttons (search, view, edit, delete, theme toggle) lacking `aria-label`s across multiple templates (`layout.html`, `manage_students.html`, `manage_faculty.html`, `public_students.html`). This makes these interactive elements inaccessible to screen readers.
+**Action:** Always verify that buttons containing only icons (like FontAwesome icons) have a descriptive `aria-label` attribute added so their purpose is clear to assistive technologies.

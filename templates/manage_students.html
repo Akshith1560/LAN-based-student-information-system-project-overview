@@ -1,0 +1,77 @@
+{% extends "layout.html" %}
+
+{% block title %}Manage Students{% endblock %}
+{% block page_title %}Student Directory{% endblock %}
+
+{% block content %}
+<div class="row mb-4 align-items-center">
+    <div class="col-md-6">
+        <a href="{{ url_for('add_student') }}" class="btn btn-primary shadow-sm"><i class="fa-solid fa-user-plus me-2"></i>Register New Student</a>
+    </div>
+    <div class="col-md-6 text-end">
+        <form method="GET" action="{{ url_for('manage_students') }}" class="d-flex justify-content-end">
+            <div class="input-group shadow-sm" style="max-width: 400px;">
+                <input type="text" class="form-control bg-body-tertiary" name="search" placeholder="Search by name, roll, or branch..." value="{{ search }}">
+                <button type="submit" class="btn btn-primary" aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i></button>
+                {% if search %}
+                    <a href="{{ url_for('manage_students') }}" class="btn btn-outline-secondary">Clear</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card glass-card shadow-sm border-0">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4 py-3">Roll No.</th>
+                        <th>Name</th>
+                        <th>Branch</th>
+                        <th>Sem & Sec</th>
+                        <th class="text-end pe-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for student in students %}
+                        <tr>
+                            <td class="ps-4 fw-bold text-primary">{{ student.roll_number }}</td>
+                            <td>
+                                <div class="d-flex align-items-center">
+                                    <div class="bg-secondary rounded-circle text-white d-flex justify-content-center align-items-center me-3" style="width: 40px; height: 40px;">
+                                        {{ student.first_name[0] }}{{ student.last_name[0] }}
+                                    </div>
+                                    <div>
+                                        <h6 class="mb-0">{{ student.first_name }} {{ student.last_name }}</h6>
+                                        <small class="text-muted">{{ student.user.email }}</small>
+                                    </div>
+                                </div>
+                            </td>
+                            <td><span class="badge bg-info text-dark">{{ student.department.name }}</span></td>
+                            <td>Sem {{ student.semester }} - Sec {{ student.section }}</td>
+                            <td class="text-end pe-4">
+                                <a href="#" class="btn btn-sm btn-outline-info rounded-circle me-1" title="View Profile" aria-label="View Profile"><i class="fa-solid fa-eye"></i></a>
+                                <a href="{{ url_for('edit_student', id=student.id) }}" class="btn btn-sm btn-outline-primary rounded-circle me-1" title="Edit" aria-label="Edit"><i class="fa-solid fa-pen"></i></a>
+                                <form method="POST" action="{{ url_for('delete_student', id=student.id) }}" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this student?');">
+                                    <input type="hidden" name="csrf_token" value="{{ config['SECRET_KEY'] }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle" title="Delete" aria-label="Delete"><i class="fa-solid fa-trash"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center py-5 text-muted">
+                                <i class="fa-solid fa-folder-open fa-3x mb-3 opacity-50"></i>
+                                <h5>No students found.</h5>
+                                <p>Try a different search term or register a new student.</p>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
