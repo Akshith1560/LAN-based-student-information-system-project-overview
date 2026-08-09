@@ -1,0 +1,6 @@
+## 2024-08-02 - Missing aria-labels on icon-only buttons in forms and tables
+**Learning:** Found a recurring pattern of icon-only buttons (search, view, edit, delete, theme toggle) lacking `aria-label`s across multiple templates (`layout.html`, `manage_students.html`, `manage_faculty.html`, `public_students.html`). This makes these interactive elements inaccessible to screen readers.
+**Action:** Always verify that buttons containing only icons (like FontAwesome icons) have a descriptive `aria-label` attribute added so their purpose is clear to assistive technologies.
+## 2024-08-09 - Missing explicit label-input associations and visual required indicators in forms
+**Learning:** Forms (like `student_form.html`) were missing explicit `for` attributes on labels matching the `id` of inputs, which is critical for screen reader accessibility and increases the clickable area for users. Furthermore, despite fields having the `required` attribute, there was no visual indication (like an asterisk) to set user expectations before submission.
+**Action:** When working with forms, always ensure labels are explicitly linked to inputs using `for` and `id`, and add visual cues for required fields to improve both a11y and UX. Consider adding `autofocus` to the first input for convenience.
