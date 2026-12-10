@@ -1,0 +1,72 @@
+import pytest
+from app import create_app, db, Student, User, Audit
+from werkzeug.security import generate_password_hash
+
+@pytest.fixture
+def app():
+    app = create_app({"TESTING":True,"SECRET_KEY":"test-secret","SQLALCHEMY_DATABASE_URI":"sqlite://",
+                      "SESSION_COOKIE_SECURE":False,"WTF_CSRF_ENABLED":False})
+    with app.app_context():
+        db.create_all()
+        a = Student(roll="A001", name="Sample One", department="CCB", semester=5)
+        b = Student(roll="B002", name="Sample Two", department="CSE", semester=5)
+        db.session.add_all([a,b]); db.session.flush()
+        for username,role,student_id in [("admin","admin",None),("client","client",a.id)]:
+            db.session.add(User(username=username, role=role, student_id=student_id,
+                password_hash=generate_password_hash("sample-test-password")))
+        db.session.commit()
+        yield app
+        db.session.remove()
+        db.drop_all()
+
+def signin(c, name, addr="127.0.0.1"):
+    return c.post("/login", data={"username":name,"password":"sample-test-password"},
+                  environ_overrides={"REMOTE_ADDR":addr})
+
+def test_login_required(app):
+    assert app.test_client().get("/").status_code == 302
+
+def test_client_record_scope_and_write_denial(app):
+    c = app.test_client()
+    assert signin(c,"client","192.168.1.101").status_code == 302
+    r = c.get("/",environ_overrides={"REMOTE_ADDR":"192.168.1.101"})
+    assert b"Sample One" in r.data and b"Sample Two" not in r.data
+    assert b"Sample Two" not in c.get("/?q=Sample+Two").data
+    assert c.get("/students/new").status_code == 403
+    assert c.post("/students/new").status_code == 403
+    assert c.post("/students/2/edit").status_code == 403
+    assert c.post("/students/2/delete").status_code == 403
+
+def test_remote_admin_login_denied(app):
+    c = app.test_client()
+    r = signin(c,"admin","192.168.1.101")
+    assert r.status_code == 200
+    assert c.get("/").status_code == 302
+
+def test_admin_crud_and_audit(app):
+    c = app.test_client()
+    assert signin(c,"admin").status_code == 302
+    data = {"roll":"C003","name":"Sample Three","department":"CCB","semester":"5","attendance":"80","marks":"90"}
+    assert c.post("/students/new",data=data).status_code == 302
+    row = db.session.scalar(db.select(Student).where(Student.roll=="C003"))
+    assert row is not None
+    rid = row.id
+    data["marks"] = "95"
+    assert c.post(f"/students/{rid}/edit",data=data).status_code == 302
+    assert db.session.get(Student,rid).marks == 95
+    assert c.post(f"/students/{rid}/delete").status_code == 302
+    assert db.session.get(Student,rid) is None
+    assert db.session.scalar(db.select(db.func.count()).select_from(Audit)) == 3
+
+def test_admin_session_cannot_move_to_lan(app):
+    c = app.test_client()
+    signin(c,"admin")
+    assert c.get("/",environ_overrides={"REMOTE_ADDR":"192.168.1.105"},
+                 headers={"X-Forwarded-For":"127.0.0.1"}).status_code == 403
+
+def test_csrf_required(app):
+    app.config["WTF_CSRF_ENABLED"] = True
+    assert app.test_client().post("/login",data={"username":"admin"}).status_code == 400
+
+def test_health(app):
+    assert app.test_client().get("/health").json == {"status":"ready"}
