@@ -49,3 +49,6 @@ Tests use in-memory SQLite; MySQL integration and physical LAN tests are separat
 
 ## Cloud deployment (Railway)
 See [Cloud guide](docs/CLOUD.md). Cloud mode deliberately replaces physical host-only administration with role-checked, explicitly enabled HTTPS admin access; LAN mode is still the default. The cloud demonstration needs internet access and must use synthetic data. Do not treat cloud mode as a production student-record system without an institutional security review, MFA, persistent distributed rate limiting and backup validation.
+
+## USB-portable Windows evaluation kit
+Download the **CampusOS-Windows-x64-Portable** artifact from a successful **Build portable Windows LAN kit** GitHub Actions run. The artifact bundles Python and dependencies and uses a centralized SQLite demo database; no system installation or internet is needed once extracted. See [portable evaluation guide](docs/PORTABLE.md). Cloud and full local MySQL modes remain separate.

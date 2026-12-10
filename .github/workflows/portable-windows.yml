@@ -1,0 +1,80 @@
+name: Build portable Windows LAN kit
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - name: Assemble portable kit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $PWD 'dist\CampusOS'
+          $runtime = Join-Path $root 'runtime'
+          New-Item -ItemType Directory -Force $runtime | Out-Null
+          $version = python -c "import sys; print('.'.join(map(str,sys.version_info[:3])))"
+          if ($LASTEXITCODE -ne 0) { throw 'Python version detection failed' }
+          $zip = Join-Path $env:RUNNER_TEMP 'python-embed.zip'
+          Invoke-WebRequest "https://www.python.org/ftp/python/$version/python-$version-embed-amd64.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath $runtime -Force
+          $pth = Get-ChildItem $runtime -Filter 'python*._pth' | Select-Object -First 1
+          if (-not $pth) { throw 'Missing embedded Python path file' }
+          $pyzip = Get-ChildItem $runtime -Filter 'python*.zip' | Select-Object -First 1
+          if (-not $pyzip) { throw 'Missing embedded Python standard library' }
+          @($pyzip.Name, '.', 'Lib\site-packages', '..', 'import site') | Set-Content $pth.FullName -Encoding ascii
+          python -m pip install --only-binary=:all: --target "$runtime\Lib\site-packages" -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency bundling failed' }
+          Copy-Item app.py,portable_start.py -Destination $root
+          Copy-Item templates,static -Destination $root -Recurse
+          Copy-Item portable\*.cmd,portable\README.txt -Destination $root
+          Copy-Item docs\PORTABLE.md "$root\DEMO-GUIDE.md"
+          & "$runtime\python.exe" "$root\portable_start.py" --self-test
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded Python self-test failed' }
+      - name: Windows server smoke test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $PWD 'dist\CampusOS'
+          $exe = Join-Path $root 'runtime\python.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList @('portable_start.py','--local','--no-browser','--port','8765') -WorkingDirectory $root -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\campus-output.log" -RedirectStandardError "$env:RUNNER_TEMP\campus-error.log"
+          try {
+            $ready = $false
+            for ($i=0; $i -lt 40; $i++) {
+              if ($p.HasExited) { throw 'Portable server exited early' }
+              try {
+                $res = Invoke-RestMethod 'http://127.0.0.1:8765/health' -TimeoutSec 2
+                if ($res.status -eq 'ready') { $ready = $true; break }
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $ready) { throw 'Portable server did not start' }
+            $login = Invoke-WebRequest 'http://127.0.0.1:8765/login'
+            if ($login.Content -notmatch 'Welcome to CampusOS') { throw 'Login page missing' }
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+            $p.WaitForExit()
+            Get-Content "$env:RUNNER_TEMP\campus-error.log"
+            if (Test-Path "$root\data") { Remove-Item "$root\data" -Recurse -Force }
+          }
+      - name: Checksums and size
+        shell: pwsh
+        run: |
+          $root = Join-Path $PWD 'dist\CampusOS'
+          $entries = Get-ChildItem $root -Recurse -File
+          $lines = $entries | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() )  $($_.FullName.Substring($root.Length + 1).Replace('\','/'))" }
+          $lines | Set-Content "$root\SHA256SUMS.txt" -Encoding ascii
+          $bytes = ($entries | Measure-Object Length -Sum).Sum
+          Write-Host "Uncompressed kit size: $([math]::Round($bytes/1MB,1)) MiB"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CampusOS-Windows-x64-Portable
+          path: dist/CampusOS/
+          retention-days: 30
+          if-no-files-found: error
