@@ -46,3 +46,6 @@ Tests use in-memory SQLite; MySQL integration and physical LAN tests are separat
 3. Real-time read-only dashboard refresh, reports and accessible premium UI.
 4. Optional local AI with allowlisted read-only functions and human-reviewed analytics.
 5. Offline installation bundle, deployment documentation and multi-client acceptance testing.
+
+## Cloud deployment (Railway)
+See [Cloud guide](docs/CLOUD.md). Cloud mode deliberately replaces physical host-only administration with role-checked, explicitly enabled HTTPS admin access; LAN mode is still the default. The cloud demonstration needs internet access and must use synthetic data. Do not treat cloud mode as a production student-record system without an institutional security review, MFA, persistent distributed rate limiting and backup validation.

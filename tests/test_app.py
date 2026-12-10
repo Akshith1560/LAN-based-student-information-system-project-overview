@@ -1,10 +1,11 @@
+import os
 import pytest
 from app import create_app, db, Student, User, Audit
 from werkzeug.security import generate_password_hash
 
 @pytest.fixture
 def app():
-    app = create_app({"TESTING":True,"SECRET_KEY":"test-secret","SQLALCHEMY_DATABASE_URI":"sqlite://",
+    app = create_app({"TESTING":True,"SECRET_KEY":"test-secret","SQLALCHEMY_DATABASE_URI":os.environ.get("CAMPUS_TEST_DATABASE_URL","sqlite://"),"RATELIMIT_ENABLED":False,
                       "SESSION_COOKIE_SECURE":False,"WTF_CSRF_ENABLED":False})
     with app.app_context():
         db.create_all()
@@ -31,7 +32,8 @@ def test_client_record_scope_and_write_denial(app):
     assert signin(c,"client","192.168.1.101").status_code == 302
     r = c.get("/",environ_overrides={"REMOTE_ADDR":"192.168.1.101"})
     assert b"Sample One" in r.data and b"Sample Two" not in r.data
-    assert b"Sample Two" not in c.get("/?q=Sample+Two").data
+    assert b"No matching records." in c.get("/?q=Sample+Two").data
+    assert b"<td>Sample Two</td>" not in c.get("/?q=Sample+Two").data
     assert c.get("/students/new").status_code == 403
     assert c.post("/students/new").status_code == 403
     assert c.post("/students/2/edit").status_code == 403
@@ -70,3 +72,20 @@ def test_csrf_required(app):
 
 def test_health(app):
     assert app.test_client().get("/health").json == {"status":"ready"}
+
+
+def test_cloud_admin_requires_https_and_explicit_enable(app):
+    app.config.update(CAMPUS_MODE="cloud", CAMPUS_CLOUD_ADMIN=False, SESSION_COOKIE_SECURE=True)
+    c = app.test_client()
+    data = {"username":"admin","password":"sample-test-password"}
+    assert c.post("/login",data=data,base_url="https://example.test").status_code == 200
+    app.config["CAMPUS_CLOUD_ADMIN"] = True
+    assert c.post("/login",data=data,base_url="http://example.test").status_code == 200
+    assert c.post("/login",data=data,base_url="https://example.test").status_code == 302
+    assert c.get("/students/new",base_url="https://example.test").status_code == 200
+
+def test_cloud_client_still_read_only(app):
+    app.config.update(CAMPUS_MODE="cloud", CAMPUS_CLOUD_ADMIN=True, SESSION_COOKIE_SECURE=True)
+    c = app.test_client()
+    assert c.post("/login",data={"username":"client","password":"sample-test-password"},base_url="https://example.test").status_code == 302
+    assert c.get("/students/new",base_url="https://example.test").status_code == 403

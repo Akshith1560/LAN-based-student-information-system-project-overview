@@ -3,17 +3,22 @@ import ipaddress
 from datetime import datetime, timezone
 from functools import wraps
 import click
-from flask import Flask, abort, flash, redirect, render_template, request, url_for, session
+from flask import current_app, Flask, abort, flash, redirect, render_template, request, url_for, session
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, current_user, login_required, login_user, logout_user
 from flask_wtf.csrf import CSRFProtect
 from sqlalchemy import select, or_, text
+from werkzeug.middleware.proxy_fix import ProxyFix
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash, check_password_hash
 
 db = SQLAlchemy()
 login = LoginManager()
 csrf = CSRFProtect()
+limiter = Limiter(get_remote_address, default_limits=[])
 
 class Student(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -57,11 +62,16 @@ def local_request():
     except ValueError:
         return False
 
+def admin_access():
+    if current_app.config['CAMPUS_MODE'] == 'cloud':
+        return current_app.config['CAMPUS_CLOUD_ADMIN'] and request.is_secure
+    return local_request()
+
 def host_admin(f):
     @wraps(f)
     @login_required
     def wrapped(*args, **kwargs):
-        if current_user.role != "admin" or not local_request():
+        if current_user.role != "admin" or not admin_access():
             abort(403)
         return f(*args, **kwargs)
     return wrapped
@@ -70,6 +80,9 @@ def create_app(config=None):
     app = Flask(__name__)
     app.config.update(SECRET_KEY=os.environ.get("CAMPUS_SECRET_KEY"),
         SQLALCHEMY_DATABASE_URI=os.environ.get("CAMPUS_DATABASE_URL"),
+        CAMPUS_MODE=os.environ.get("CAMPUS_MODE", "lan"),
+        CAMPUS_CLOUD_ADMIN=os.environ.get("CAMPUS_CLOUD_ADMIN") == "1",
+        RATELIMIT_STORAGE_URI="memory://",
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("CAMPUS_DEMO_HTTP") != "1",
@@ -79,14 +92,28 @@ def create_app(config=None):
         app.config.update(config)
     if not app.config["SECRET_KEY"] or not app.config["SQLALCHEMY_DATABASE_URI"]:
         raise RuntimeError("Set CAMPUS_SECRET_KEY and CAMPUS_DATABASE_URL before starting.")
+    if app.config['CAMPUS_MODE'] not in ('lan', 'cloud'):
+        raise RuntimeError('Invalid CAMPUS_MODE')
+    if app.config['CAMPUS_MODE'] == 'cloud':
+        if not app.config['SESSION_COOKIE_SECURE'] or (not app.testing and len(app.config['SECRET_KEY']) < 32):
+            raise RuntimeError('Cloud mode requires secure cookies and a strong secret')
+        if not app.testing and not make_url(app.config['SQLALCHEMY_DATABASE_URI']).drivername.startswith('mysql'):
+            raise RuntimeError('Cloud mode requires MySQL')
+        # Railway terminates TLS at its edge. Trust scheme only, never client IP.
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
+    uri = app.config['SQLALCHEMY_DATABASE_URI']
+    if isinstance(uri, str) and uri.startswith('mysql://'):
+        app.config['SQLALCHEMY_DATABASE_URI'] = 'mysql+pymysql://' + uri[len('mysql://'):]
+    app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'pool_pre_ping': True}
     db.init_app(app)
+    limiter.init_app(app)
     login.init_app(app)
     login.login_view = "sign_in"
     csrf.init_app(app)
 
     @app.before_request
     def restrict_admin_session():
-        if current_user.is_authenticated and current_user.role == "admin" and not local_request():
+        if current_user.is_authenticated and current_user.role == "admin" and not admin_access():
             abort(403)
 
     @app.after_request
@@ -99,13 +126,14 @@ def create_app(config=None):
         return response
 
     @app.route("/login", methods=["GET", "POST"])
+    @limiter.limit("10 per minute", methods=["POST"])
     def sign_in():
         if request.method == "POST":
             username = request.form.get("username", "").strip()
             password = request.form.get("password", "")
             user = db.session.scalar(select(User).where(User.username == username))
             if user and check_password_hash(user.password_hash, password):
-                if user.role != "admin" or local_request():
+                if user.role != "admin" or admin_access():
                     session.clear()
                     session.permanent = True
                     login_user(user)
@@ -207,7 +235,9 @@ def create_app(config=None):
     @app.get("/health")
     def health():
         try:
-            db.session.execute(text("SELECT 1"))
+            db.session.execute(select(Student.id).limit(1))
+            db.session.execute(select(User.id).limit(1))
+            db.session.execute(select(Audit.id).limit(1))
             return {"status":"ready"}
         except Exception:
             db.session.rollback()
