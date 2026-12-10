@@ -3,6 +3,8 @@ import argparse
 import ipaddress
 import secrets
 import socket
+import sys
+from contextlib import contextmanager
 import tempfile
 import webbrowser
 from pathlib import Path
@@ -12,7 +14,7 @@ from werkzeug.security import generate_password_hash
 from waitress import serve
 from app import create_app, db, Student, User
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
 DEMO_ROWS = [
     ("DEMO001", "Demo Student One", "CCB", 6, 92, 88),
     ("DEMO002", "Demo Student Two", "CSE", 6, 79, 83),
@@ -21,7 +23,8 @@ DEMO_ROWS = [
 
 def prepare(data_dir):
     data_dir.mkdir(parents=True, exist_ok=True)
-    uri = "sqlite:///" + (data_dir / "campus-demo.sqlite3").as_posix()
+    from sqlalchemy.engine import URL
+    uri = URL.create("sqlite", database=str(data_dir.resolve() / "campus-demo.sqlite3"))
     app = create_app({
         "SECRET_KEY": secrets.token_hex(32),
         "SQLALCHEMY_DATABASE_URI": uri,
@@ -63,11 +66,33 @@ def addresses():
     except OSError:
         return []
 
+@contextmanager
+def exclusive_data_dir(data_dir):
+    data_dir.mkdir(parents=True, exist_ok=True)
+    with (data_dir / ".server.lock").open("a+b") as lock:
+        lock.seek(0, 2)
+        if lock.tell() == 0:
+            lock.write(b"0")
+            lock.flush()
+        lock.seek(0)
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise SystemExit("Another CampusOS server is using this data folder, or locking is unsupported.") from exc
+        yield
+
 def main():
     p = argparse.ArgumentParser(description="CampusOS portable LAN demo: synthetic records only")
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--local", action="store_true", help="Only listen on the host")
     p.add_argument("--no-browser", action="store_true")
+    p.add_argument("--data-dir", type=Path, default=ROOT / "data")
+    p.add_argument("--bind", type=ipaddress.IPv4Address, help="Listen on loopback plus this specific LAN IPv4 address")
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
     if not 1024 <= args.port <= 65535:
@@ -96,14 +121,22 @@ def main():
                 db.engine.dispose()
         print("Portable runtime self-test passed.")
         return
-    app, passwords = prepare(ROOT / "data")
+    if args.local and args.bind:
+        p.error("--local and --bind cannot be combined")
+    if args.bind and (args.bind.is_loopback or args.bind.is_unspecified or args.bind.is_multicast):
+        p.error("Use a specific LAN interface IPv4 address")
+    with exclusive_data_dir(args.data_dir.resolve()):
+        run_server(args)
+
+def run_server(args):
+    app, passwords = prepare(args.data_dir.resolve())
     print("\nCampusOS | OFFLINE DEMO - fictional data only")
     print("Use only on a permitted, isolated local network. Never use real student records.")
     print(f"Host/admin: http://127.0.0.1:{args.port}")
     if not args.local:
-        for ip in addresses():
+        for ip in ([str(args.bind)] if args.bind else addresses()):
             print(f"Candidate client URL: http://{ip}:{args.port}")
-        print("Confirm the Ethernet IPv4 address using ipconfig. No firewall changes are automated.")
+        print("Confirm the host LAN IPv4 address in network settings (ipconfig on Windows). No firewall changes are automated.")
     print("\nPasswords are regenerated each launch; keep this window private.")
     for name, password in passwords.items():
         print(f"  {name}: {password}")
@@ -113,7 +146,10 @@ def main():
             webbrowser.open(f"http://127.0.0.1:{args.port}")
         except Exception:
             pass
-    serve(app, host="127.0.0.1" if args.local else "0.0.0.0", port=args.port)
+    if args.bind:
+        serve(app, listen=f"127.0.0.1:{args.port} {args.bind}:{args.port}")
+    else:
+        serve(app, host="127.0.0.1" if args.local else "0.0.0.0", port=args.port)
 
 if __name__ == "__main__":
     main()

@@ -52,3 +52,6 @@ See [Cloud guide](docs/CLOUD.md). Cloud mode deliberately replaces physical host
 
 ## USB-portable Windows evaluation kit
 Download the **CampusOS-Windows-x64-Portable** artifact from a successful **Build portable Windows LAN kit** GitHub Actions run. The artifact bundles Python and dependencies and uses a centralized SQLite demo database; no system installation or internet is needed once extracted. See [portable evaluation guide](docs/PORTABLE.md). Cloud and full local MySQL modes remain separate.
+
+## Universal Device Portable Server Edition
+See [Universal device guide](docs/UNIVERSAL.md). The existing Windows x64 kit remains available; new GitHub Actions builds target Linux x64/ARM64, macOS Intel/Apple Silicon and Windows ARM64. Android has a Termux setup and source archive (first-time online installation; actual Android testing pending). iOS/iPadOS are browser clients only. Each desktop package is platform-specific, not one executable for all systems.
