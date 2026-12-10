@@ -8,7 +8,6 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, current_user, login_required, login_user, logout_user
 from flask_wtf.csrf import CSRFProtect
 from sqlalchemy import select, or_, text
-from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from sqlalchemy.engine import make_url
@@ -99,8 +98,6 @@ def create_app(config=None):
             raise RuntimeError('Cloud mode requires secure cookies and a strong secret')
         if not app.testing and not make_url(app.config['SQLALCHEMY_DATABASE_URI']).drivername.startswith('mysql'):
             raise RuntimeError('Cloud mode requires MySQL')
-        # Railway terminates TLS at its edge. Trust scheme only, never client IP.
-        app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
     uri = app.config['SQLALCHEMY_DATABASE_URI']
     if isinstance(uri, str) and uri.startswith('mysql://'):
         app.config['SQLALCHEMY_DATABASE_URI'] = 'mysql+pymysql://' + uri[len('mysql://'):]
