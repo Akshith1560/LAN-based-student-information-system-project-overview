@@ -63,3 +63,6 @@ V1.1.1: prioritizes physical LAN interfaces on Windows and provides one selectab
 
 ## V1.2 Intelligent Network Discovery
 Local mDNS/DNS-SD, stable suffixed hostname, periodic network detection, dynamic QR selection, network diagnostics and automatic client retry. Direct-IP fallback and host-only admin are preserved. See [universal guide](docs/UNIVERSAL.md). Physical multicast and client reconnection testing are separate acceptance requirements.
+
+## V2.0 release candidate
+Integrated responsive Apple-inspired interface (web approximation, not native Liquid Glass), subject records, announcements, analytics, scoped CSV/print reports, offline deterministic assistant with optional localhost model, client account administration, audit history and desktop encrypted backup vault. Native Android is an experimental separate APK build; Termux remains supported. See [V2 guide](docs/V2.md) for upgrade, limitations and one combined acceptance run.

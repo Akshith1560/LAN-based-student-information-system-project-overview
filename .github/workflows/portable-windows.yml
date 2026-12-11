@@ -30,9 +30,9 @@ jobs:
           $pyzip = Get-ChildItem $runtime -Filter 'python*.zip' | Select-Object -First 1
           if (-not $pyzip) { throw 'Missing embedded Python standard library' }
           @($pyzip.Name, '.', 'Lib\site-packages', '..', 'import site') | Set-Content $pth.FullName -Encoding ascii
-          python -m pip install --only-binary=:all: --target "$runtime\Lib\site-packages" -r requirements-portable.txt
+          python -m pip install --only-binary=:all: --target "$runtime\Lib\site-packages" -r requirements-portable.txt -r requirements-vault.txt
           if ($LASTEXITCODE -ne 0) { throw 'Dependency bundling failed' }
-          Copy-Item app.py,portable_start.py,network_discovery.py -Destination $root
+          Copy-Item app.py,portable_start.py,network_discovery.py,intelligence.py,vault.py -Destination $root
           Copy-Item templates,static -Destination $root -Recurse
           Copy-Item portable\*.cmd,portable\README.txt -Destination $root
           Copy-Item docs\PORTABLE.md "$root\DEMO-GUIDE.md"

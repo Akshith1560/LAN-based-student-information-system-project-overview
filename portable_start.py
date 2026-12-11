@@ -171,6 +171,8 @@ def main():
     p.add_argument("--no-discovery", action="store_true", help="Disable local multicast DNS")
     p.add_argument("--list-interfaces", action="store_true", help="List private LAN addresses and exit")
     p.add_argument("--restore", type=Path, help="Restore an existing portable backup while server is stopped")
+    p.add_argument("--seal", type=Path, help="Encrypt a trusted SQLite snapshot")
+    p.add_argument("--unseal", type=Path, help="Decrypt a vault archive into a new snapshot")
     args = p.parse_args()
     if not 1024 <= args.port <= 65535:
         p.error("Choose a port between 1024 and 65535")
@@ -206,8 +208,13 @@ def main():
         p.error("--local and --bind cannot be combined")
     if args.bind and not lan_ip(str(args.bind)):
         p.error("Use a specific LAN interface IPv4 address")
+    if sum(bool(x) for x in (args.restore,args.seal,args.unseal)) > 1:
+        p.error("Choose one backup operation")
     with exclusive_data_dir(args.data_dir.resolve()):
-        if args.restore:
+        if args.seal or args.unseal:
+            from vault import interactive_vault
+            interactive_vault(args.seal,args.unseal,args.data_dir.resolve())
+        elif args.restore:
             restore_database(args.data_dir.resolve(), args.restore.resolve())
         else:
             run_server(args)
@@ -261,7 +268,7 @@ def run_server(args):
                 app.logger.exception("Scheduled snapshot failed")
             threading.Event().wait(1800)
     threading.Thread(target=scheduled_backups, daemon=True).start()
-    print("\nCampusOS V1.2 | OFFLINE DEMO - fictional data only")
+    print("\nCampusOS V2.0 RC1 | OFFLINE DEMO - fictional data only")
     print("Use only on a permitted, isolated local network. Never use real student records.")
     print(f"Host/admin: http://127.0.0.1:{args.port}")
     if not args.local:

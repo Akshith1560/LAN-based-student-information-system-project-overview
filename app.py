@@ -1,6 +1,11 @@
 import os
 import ipaddress
 import io
+import csv
+import hmac
+import hashlib
+import re
+from datetime import date
 import sqlite3
 import time
 import threading
@@ -15,14 +20,14 @@ from flask import current_app, send_file, Flask, abort, flash, redirect, render_
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, current_user, login_required, login_user, logout_user
 from flask_wtf.csrf import CSRFProtect
-from sqlalchemy import select, or_, text
+from sqlalchemy import select, or_, text, func
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash, check_password_hash
 
-VERSION = '1.2.0'
+VERSION = '2.0.0-rc1'
 
 db = SQLAlchemy()
 login = LoginManager()
@@ -55,6 +60,25 @@ class Audit(db.Model):
     actor = db.Column(db.String(80), nullable=False)
     action = db.Column(db.String(20), nullable=False)
     record_id = db.Column(db.Integer, nullable=False)
+    created = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
+
+class AcademicEntry(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    student_id = db.Column(db.Integer, db.ForeignKey("student.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject = db.Column(db.String(80), nullable=False)
+    kind = db.Column(db.String(12), nullable=False)
+    day = db.Column(db.Date, nullable=False)
+    value = db.Column(db.Integer, nullable=False)
+    __table_args__ = (
+        db.CheckConstraint("kind IN ('marks','attendance')"),
+        db.CheckConstraint("value BETWEEN 0 AND 100"),
+        db.UniqueConstraint("student_id","subject","kind","day",name="uq_academic_entry"),
+    )
+
+class Announcement(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(120), nullable=False)
+    body = db.Column(db.String(1000), nullable=False)
     created = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
 @login.user_loader
@@ -114,6 +138,7 @@ def create_app(config=None):
     app = Flask(__name__)
     app.config.update(SECRET_KEY=os.environ.get("CAMPUS_SECRET_KEY"),
         SQLALCHEMY_DATABASE_URI=os.environ.get("CAMPUS_DATABASE_URL"),
+        CAMPUS_LOCAL_MODEL=os.environ.get("CAMPUS_LOCAL_MODEL",""),
         CAMPUS_LAN_URLS=(), CAMPUS_LAN_LABELS=(), CAMPUS_BACKUP_DIR=None,
         CAMPUS_MODE=os.environ.get("CAMPUS_MODE", "lan"),
         CAMPUS_CLOUD_ADMIN=os.environ.get("CAMPUS_CLOUD_ADMIN") == "1",
@@ -168,8 +193,15 @@ def create_app(config=None):
             return result
     app.extensions['campus_backup_now'] = backup_now
 
+    def password_version(user):
+        return hmac.new(app.config["SECRET_KEY"].encode(),user.password_hash.encode(),hashlib.sha256).hexdigest()
+
     @app.before_request
     def restrict_admin_session():
+        if current_user.is_authenticated and not hmac.compare_digest(str(session.get("auth_version","")),password_version(current_user)):
+            logout_user()
+            session.clear()
+            return redirect(url_for("sign_in"))
         if current_user.is_authenticated and current_user.role == "admin" and not admin_access():
             abort(403)
 
@@ -194,6 +226,7 @@ def create_app(config=None):
                     session.clear()
                     session.permanent = True
                     login_user(user)
+                    session["auth_version"] = password_version(user)
                     return redirect(url_for("dashboard"))
             flash("Invalid credentials or access is not permitted.")
         return render_template("login.html")
@@ -369,6 +402,7 @@ def create_app(config=None):
             flash("Remove the linked account before deleting this record.")
             return redirect(url_for("dashboard"))
         try:
+            db.session.execute(db.delete(AcademicEntry).where(AcademicEntry.student_id==row.id))
             db.session.add(Audit(actor=current_user.username, action="delete", record_id=row.id))
             db.session.delete(row)
             db.session.commit()
@@ -377,12 +411,156 @@ def create_app(config=None):
             flash("Record could not be deleted because it is in use.")
         return redirect(url_for("dashboard"))
 
+    def scoped_query():
+        stmt = select(Student)
+        if current_user.role == "client":
+            stmt = stmt.where(Student.id == current_user.student_id)
+        elif current_user.role != "admin":
+            abort(403)
+        return stmt
+
+    def summary():
+        from intelligence import summarize
+        # Unbounded aggregate view of the caller's authorized scope, not the 200-row dashboard limit.
+        rows = db.session.execute(scoped_query().with_only_columns(Student.attendance, Student.marks)).all()
+        return summarize(rows)
+
+    @app.get("/analytics")
+    @login_required
+    def analytics():
+        return render_template("analytics.html", stats=summary())
+
+    @app.get("/reports.csv")
+    @login_required
+    def report_csv():
+        from intelligence import csv_cell
+        buf=io.StringIO()
+        writer=csv.writer(buf)
+        writer.writerow(["Roll","Name","Department","Semester","Attendance (%)","Marks (%)"])
+        for s in db.session.scalars(scoped_query().order_by(Student.roll)):
+            writer.writerow([csv_cell(getattr(s,k)) for k in ("roll","name","department","semester","attendance","marks")])
+        return send_file(io.BytesIO(buf.getvalue().encode("utf-8-sig")),mimetype="text/csv",as_attachment=True,download_name="campusos-records.csv")
+
+    @app.route("/assistant",methods=["GET","POST"])
+    @login_required
+    @limiter.limit("12 per minute",methods=["POST"])
+    def assistant():
+        from intelligence import answer, local_summary
+        question = request.form.get("question","").strip()[:240]
+        response = None
+        mode = "Deterministic offline assistant"
+        if request.method == "POST":
+            stats=summary()
+            response=answer(question,stats)
+            if current_user.role=="admin" and admin_access() and app.config["CAMPUS_MODE"]=="lan" and request.form.get("model")=="1" and app.config["CAMPUS_LOCAL_MODEL"]:
+                try:
+                    response += "\n\nLocal model commentary (verify against statistics): " + local_summary(app.config["CAMPUS_LOCAL_MODEL"],stats)
+                    mode="Verified statistics + local model commentary"
+                except Exception:
+                    mode="Local model unavailable; deterministic answer retained"
+        return render_template("assistant.html", question=question,response=response,mode=mode,
+            model_enabled=bool(app.config["CAMPUS_LOCAL_MODEL"] and current_user.role=="admin" and admin_access() and app.config["CAMPUS_MODE"]=="lan"))
+
+    @app.get("/academics")
+    @login_required
+    def academics():
+        student_rows = db.session.scalars(scoped_query().order_by(Student.roll)).all()
+        allowed = [s.id for s in student_rows]
+        entries = db.session.execute(select(AcademicEntry,Student.roll).join(Student,Student.id==AcademicEntry.student_id)
+            .where(AcademicEntry.student_id.in_(allowed)).order_by(AcademicEntry.day.desc(),AcademicEntry.id.desc()).limit(500)).all()
+        return render_template("academics.html", entries=entries, students=student_rows)
+
+    @app.post("/academics/add")
+    @host_admin
+    def academic_add():
+        try:
+            sid=int(request.form["student_id"]); kind=request.form["kind"]
+            subject=request.form["subject"].strip(); day=date.fromisoformat(request.form["day"])
+            value=int(request.form["value"])
+            if kind not in ("marks","attendance") or not 1<=len(subject)<=80 or not 0<=value<=100 or not db.session.get(Student,sid):
+                raise ValueError()
+            entry=AcademicEntry(student_id=sid,subject=subject,kind=kind,day=day,value=value)
+            db.session.add(entry)
+            db.session.flush()
+            db.session.add(Audit(actor=current_user.username,action="academic-add",record_id=entry.id))
+            db.session.commit()
+            flash("Academic entry recorded. Summary fields remain independently managed.")
+        except (ValueError,KeyError,IntegrityError):
+            db.session.rollback();flash("Invalid or duplicate academic entry.")
+        return redirect(url_for("academics"))
+
+    @app.post("/academics/<int:entry_id>/delete")
+    @host_admin
+    def academic_delete(entry_id):
+        entry=db.get_or_404(AcademicEntry,entry_id)
+        db.session.delete(entry)
+        db.session.add(Audit(actor=current_user.username,action="academic-delete",record_id=entry_id))
+        db.session.commit()
+        return redirect(url_for("academics"))
+
+    @app.route("/announcements",methods=["GET","POST"])
+    @login_required
+    def announcements():
+        if request.method=="POST":
+            if current_user.role!="admin" or not admin_access(): abort(403)
+            title=request.form.get("title","").strip(); body=request.form.get("body","").strip()
+            if not 1<=len(title)<=120 or not 1<=len(body)<=1000:
+                flash("Invalid announcement.")
+            else:
+                row=Announcement(title=title,body=body);db.session.add(row);db.session.flush()
+                db.session.add(Audit(actor=current_user.username,action="announce",record_id=row.id));db.session.commit()
+            return redirect(url_for("announcements"))
+        rows=db.session.scalars(select(Announcement).order_by(Announcement.id.desc()).limit(100)).all()
+        return render_template("announcements.html",rows=rows)
+
+    @app.post("/announcements/<int:item_id>/delete")
+    @host_admin
+    def announcement_delete(item_id):
+        row=db.get_or_404(Announcement,item_id);db.session.delete(row)
+        db.session.add(Audit(actor=current_user.username,action="announce-delete",record_id=item_id));db.session.commit()
+        return redirect(url_for("announcements"))
+
+    @app.get("/audit")
+    @host_admin
+    def audit_view():
+        rows=db.session.scalars(select(Audit).order_by(Audit.id.desc()).limit(200)).all()
+        return render_template("audit.html",rows=rows)
+
+    @app.route("/accounts",methods=["GET","POST"])
+    @host_admin
+    def accounts():
+        if request.method=="POST":
+            username=request.form.get("username","").strip()
+            password=request.form.get("password","")
+            try:
+                sid=int(request.form["student_id"])
+                if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}",username) or username.startswith("demo-") or not 12<=len(password)<=128 or not db.session.get(Student,sid):
+                    raise ValueError()
+                user=db.session.scalar(select(User).where(User.username==username))
+                if user is None:
+                    user=User(username=username,role="client",student_id=sid,password_hash=generate_password_hash(password))
+                    db.session.add(user)
+                elif user.role=="client" and user.student_id==sid:
+                    user.password_hash=generate_password_hash(password)
+                else:
+                    raise ValueError()
+                db.session.flush();db.session.add(Audit(actor=current_user.username,action="account-update",record_id=user.id));db.session.commit()
+                flash("Client account saved. Existing sessions are invalidated after password reset.")
+            except (ValueError,KeyError,IntegrityError):
+                db.session.rollback();flash("Invalid account details or reserved username.")
+            return redirect(url_for("accounts"))
+        users=db.session.execute(select(User.username,User.role,Student.roll).outerjoin(Student,Student.id==User.student_id).order_by(User.username)).all()
+        students=db.session.scalars(select(Student).order_by(Student.roll)).all()
+        return render_template("accounts.html",users=users,students=students)
+
     @app.get("/health")
     def health():
         try:
             db.session.execute(select(Student.id).limit(1))
             db.session.execute(select(User.id).limit(1))
             db.session.execute(select(Audit.id).limit(1))
+            db.session.execute(select(AcademicEntry.id).limit(1))
+            db.session.execute(select(Announcement.id).limit(1))
             return {"status":"ready"}
         except Exception:
             db.session.rollback()

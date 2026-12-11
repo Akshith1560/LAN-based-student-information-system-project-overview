@@ -13,7 +13,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
       - name: JavaScript syntax checks
-        run: node --check static/control.js && node --check static/live.js
+        run: node --check static/control.js && node --check static/live.js && node --check static/theme.js && node --check static/report.js
   mysql:
     runs-on: ubuntu-latest
     services:

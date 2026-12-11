@@ -245,3 +245,84 @@ def test_real_mdns_registration():
             assert found.parsed_addresses()==["127.0.0.1"]
     finally:
         publisher.close()
+
+def test_v2_academic_scope_analytics_and_reports(app):
+    from app import AcademicEntry
+    admin=app.test_client(); client=app.test_client()
+    assert signin(admin,"admin").status_code==302
+    assert signin(client,"client").status_code==302
+    with app.app_context():
+        a=db.session.scalar(db.select(Student.id).where(Student.roll=="A001"))
+        b=db.session.scalar(db.select(Student.id).where(Student.roll=="B002"))
+    for sid,subject in [(a,"Cloud Computing"),(b,"Private Subject")]:
+        payload={"student_id":str(sid),"subject":subject,"kind":"marks","day":"2026-12-11","value":"88"}
+        assert admin.post("/academics/add",data=payload).status_code==302
+    assert b"Cloud Computing" in client.get("/academics").data
+    assert b"Private Subject" not in client.get("/academics").data
+    assert client.post("/academics/add").status_code==403
+    assert b"Private Subject" in admin.get("/academics").data
+    report=client.get("/reports.csv")
+    assert report.status_code==200 and b"A001" in report.data and b"B002" not in report.data
+    assert admin.get("/analytics").status_code==200
+    assert client.get("/analytics").status_code==200
+    assert b"1 authorized student record(s)." in client.post("/assistant",data={"question":"student count"}).data
+    assert b"2 authorized student record(s)." in admin.post("/assistant",data={"question":"student count"}).data
+    assert b"read-only" in client.post("/assistant",data={"question":"delete all records"}).data
+    assert client.get("/audit").status_code==403
+    assert admin.get("/audit").status_code==200
+
+def test_v2_announcements_and_account_revocation(app):
+    admin=app.test_client();client=app.test_client()
+    signin(admin,"admin");signin(client,"client")
+    assert client.post("/announcements",data={"title":"x","body":"x"}).status_code==403
+    assert admin.post("/announcements",data={"title":"Exam reminder","body":"Fictional notice"}).status_code==302
+    assert b"Exam reminder" in client.get("/announcements").data
+    assert client.get("/accounts").status_code==403
+    with app.app_context():
+        sid=db.session.scalar(db.select(Student.id).where(Student.roll=="A001"))
+    assert admin.post("/accounts",data={"username":"client","password":"changed-test-password","student_id":str(sid)}).status_code==302
+    assert client.get("/api/records").status_code==302
+    assert signin(client,"client").status_code==200
+    assert client.post("/login",data={"username":"client","password":"changed-test-password"}).status_code==302
+    assert client.get("/api/records").status_code==200
+
+def test_v2_intelligence_uses_real_statistics_and_safe_csv():
+    from intelligence import summarize,answer,csv_cell
+    stats=summarize([(80,90),(60,None),(None,30)])
+    assert stats["average_attendance"]==70 and stats["average_marks"]==60
+    assert stats["attendance_below_75"]==1 and stats["marks_below_40"]==1
+    assert "70" in answer("average attendance",stats)
+    assert csv_cell("=1+1")=="'=1+1"
+    assert csv_cell("normal")=="normal"
+
+def test_v2_encrypted_snapshot(tmp_path):
+    from vault import seal_bytes,unseal_bytes,save_new
+    from cryptography.exceptions import InvalidTag
+    import sqlite3
+    p=tmp_path/"original.sqlite3"
+    con=sqlite3.connect(p)
+    con.execute("CREATE TABLE records (value TEXT)")
+    con.execute("INSERT INTO records VALUES ('fictional-test')");con.commit();con.close()
+    data=p.read_bytes();password="synthetic-test-passphrase"
+    encrypted=seal_bytes(data,password)
+    assert b"fictional-test" not in encrypted and unseal_bytes(encrypted,password)==data
+    with pytest.raises(InvalidTag):unseal_bytes(encrypted,"wrong-test-passphrase")
+    with pytest.raises(InvalidTag):unseal_bytes(encrypted[:-1]+bytes([encrypted[-1]^1]),password)
+    path=save_new(tmp_path/"archive.campusvault",encrypted)
+    with pytest.raises(FileExistsError):save_new(path,encrypted)
+
+def test_v2_additive_upgrade_preserves_existing_records(tmp_path):
+    from portable_start import prepare
+    from app import AcademicEntry, Announcement
+    first,_=prepare(tmp_path)
+    with first.app_context():
+        row=db.session.scalar(db.select(Student).where(Student.roll=="DEMO001"));row.marks=99
+        db.session.commit()
+        AcademicEntry.__table__.drop(db.engine);Announcement.__table__.drop(db.engine)
+        db.session.remove();db.engine.dispose()
+    second,_=prepare(tmp_path)
+    with second.app_context():
+        assert db.session.scalar(db.select(Student).where(Student.roll=="DEMO001")).marks==99
+        assert db.session.scalar(db.select(db.func.count()).select_from(AcademicEntry))==0
+        assert db.session.scalar(db.select(db.func.count()).select_from(Announcement))==0
+        db.session.remove();db.engine.dispose()
