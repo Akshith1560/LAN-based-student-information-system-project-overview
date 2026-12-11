@@ -125,7 +125,20 @@ def network_candidates():
         hostname = [r[4][0] for r in socket.getaddrinfo(socket.gethostname(),None,socket.AF_INET)]
     except OSError:
         hostname = []
+    try:
+        import ifaddr
+        hostname.extend(ip.ip for adapter in ifaddr.get_adapters() for ip in adapter.ips if isinstance(ip.ip,str))
+    except (ImportError, OSError, RuntimeError):
+        pass
     return rank_addresses(windows_interfaces(),hostname,route_address())
+
+def local_bind_available(ip):
+    try:
+        with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sock:
+            sock.bind((ip,0))
+        return True
+    except OSError:
+        return False
 
 @contextmanager
 def exclusive_data_dir(data_dir):
@@ -226,10 +239,10 @@ def run_server(args):
     def candidates_now():
         if args.local:
             return []
-        found = network_candidates()
         if args.bind:
-            return [(ip,label) for ip,label in found if ip == str(args.bind)]
-        return found
+            ip = str(args.bind)
+            return [(ip,'Explicitly selected adapter')] if local_bind_available(ip) else []
+        return network_candidates()
     candidates = candidates_now()
     if args.bind and not candidates:
         raise SystemExit("Selected adapter is not detected. Check its IPv4 address.")

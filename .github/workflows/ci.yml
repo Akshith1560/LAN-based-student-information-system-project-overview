@@ -12,6 +12,8 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+      - name: JavaScript syntax checks
+        run: node --check static/control.js && node --check static/live.js
   mysql:
     runs-on: ubuntu-latest
     services:

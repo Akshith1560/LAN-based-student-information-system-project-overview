@@ -162,9 +162,14 @@ def test_qr_interface_selector(app):
     first=c.get("/control").data
     second=c.get("/control?interface=1").data
     assert b'<img width="208" height="208"' in first
-    assert b'src="/control/qr/0"' in first and b'src="/control/qr/1"' not in first
-    assert b'src="/control/qr/1"' in second and b'src="/control/qr/0"' not in second
-    assert b'src="/control/qr/0"' in c.get("/control?interface=999").data
+    import re
+    from urllib.parse import urlsplit, parse_qs
+    def qr_target(page):
+        src = re.search(rb'id="network-qr"[^>]+src="([^"]+)"',page).group(1).decode()
+        return parse_qs(urlsplit(src).query)["url"][0]
+    assert qr_target(first) == "http://192.168.29.41:8000"
+    assert qr_target(second) == "http://172.20.0.1:8000"
+    assert qr_target(c.get("/control?interface=999").data) == "http://192.168.29.41:8000"
     assert c.get("/control/qr/0").data != c.get("/control/qr/1").data
     client=app.test_client()
     assert signin(client,"client").status_code==302
@@ -217,3 +222,26 @@ def test_dynamic_qr_requires_current_url_and_admin(app):
     client=app.test_client();assert signin(client,"client").status_code==302
     assert client.get("/control/qr",query_string={"url":"http://campusos-test.local:8000"}).status_code==403
     assert client.get("/api/control").status_code==403
+
+def test_explicit_local_bind_without_default_route():
+    from portable_start import local_bind_available
+    assert local_bind_available("127.0.0.1")
+    assert not local_bind_available("192.0.2.123")
+
+def test_real_mdns_registration():
+    from network_discovery import MDNSPublisher, SERVICE_TYPE
+    from zeroconf import IPVersion, Zeroconf
+    import secrets
+    name="campusos-ci-"+secrets.token_hex(5)
+    publisher=MDNSPublisher()
+    try:
+        publisher.publish("127.0.0.1",8765,name)
+        assert publisher.info.server == name+".local."
+        assert publisher.info.port == 8765
+        # Verify the actual registered service from an independent local receiver.
+        with Zeroconf(interfaces=["127.0.0.1"],ip_version=IPVersion.V4Only) as reader:
+            found=reader.get_service_info(SERVICE_TYPE,name+"."+SERVICE_TYPE,timeout=5000)
+            assert found is not None and found.port==8765
+            assert found.parsed_addresses()==["127.0.0.1"]
+    finally:
+        publisher.close()
