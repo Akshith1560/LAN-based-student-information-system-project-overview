@@ -31,7 +31,7 @@ def answer(question,stats):
 
 def csv_cell(value):
     if value is None: return ""
-    if isinstance(value,str) and value.lstrip().startswith(("=","+","-","@","\t","\r","\n")):
+    if isinstance(value,str) and (value.lstrip().startswith(("=","+","-","@")) or value.startswith(("\t","\r","\n"))):
         return "'"+value
     return value
 

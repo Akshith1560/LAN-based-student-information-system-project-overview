@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cp portable/Start-CampusOS.sh portable/Start-Local-Only.sh docs/UNIVERSAL.md dist/CampusOS/
+          cp portable/Start-CampusOS.sh portable/Start-Local-Only.sh docs/UNIVERSAL.md docs/V2.md dist/CampusOS/
           chmod +x dist/CampusOS/*.sh
           tar -czf "CampusOS-${{ matrix.platform }}.tar.gz" -C dist CampusOS
           python -c "import hashlib,pathlib; p=pathlib.Path('CampusOS-${{ matrix.platform }}.tar.gz'); print(hashlib.sha256(p.read_bytes()).hexdigest(),p.name)" > SHA256SUMS.txt
@@ -65,7 +65,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Copy-Item docs/UNIVERSAL.md dist/CampusOS/
+          Copy-Item docs/UNIVERSAL.md,docs/V2.md dist/CampusOS/
           Compress-Archive -Path dist/CampusOS -DestinationPath "CampusOS-${{ matrix.platform }}.zip"
           (Get-FileHash "CampusOS-${{ matrix.platform }}.zip" -Algorithm SHA256).Hash | Set-Content SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
@@ -90,7 +90,7 @@ jobs:
       - name: Package Android source (not an APK)
         run: |
           mkdir -p android-kit/CampusOS
-          cp -r app.py portable_start.py network_discovery.py intelligence.py vault.py requirements-vault.txt requirements-portable.txt templates static android docs/UNIVERSAL.md android-kit/CampusOS/
+          cp -r app.py portable_start.py network_discovery.py intelligence.py vault.py requirements-vault.txt requirements-portable.txt templates static android docs/UNIVERSAL.md docs/V2.md android-kit/CampusOS/
           tar -czf CampusOS-Android-Termux-Source.tar.gz -C android-kit CampusOS
           sha256sum CampusOS-Android-Termux-Source.tar.gz > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
