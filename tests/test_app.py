@@ -89,3 +89,52 @@ def test_cloud_client_still_read_only(app):
     c = app.test_client()
     assert c.post("/login",data={"username":"client","password":"sample-test-password"},base_url="https://example.test").status_code == 302
     assert c.get("/students/new",base_url="https://example.test").status_code == 403
+
+def test_live_api_scope_and_update(app):
+    admin = app.test_client()
+    client = app.test_client()
+    assert admin.get("/api/records").status_code == 302
+    signin(admin,"admin")
+    signin(client,"client","192.168.1.101")
+    rows = client.get("/api/records").json["records"]
+    assert len(rows)==1 and rows[0]["roll"]=="A001"
+    assert client.get("/api/records?q=B002").json["records"] == []
+    student = db.session.scalar(db.select(Student).where(Student.roll=="A001"))
+    assert admin.post(f"/students/{student.id}/edit",data={"roll":"A001","name":"Sample One","department":"CCB","semester":"5","marks":"97","attendance":"80"}).status_code == 302
+    assert client.get("/api/records").json["records"][0]["marks"]==97
+    assert client.get("/control").status_code==403
+    assert client.get("/api/control").status_code==403
+    assert client.post("/control/backup").status_code==403
+    assert admin.get("/api/control").json["recent_accounts"]==1
+    client.post("/logout")
+    assert admin.get("/api/control").json["recent_accounts"]==0
+
+def test_qr_and_control_access(app):
+    app.config["CAMPUS_LAN_URLS"]=("http://192.168.50.100:8000",)
+    c=app.test_client()
+    signin(c,"admin")
+    assert c.get("/control").status_code==200
+    qr=c.get("/control/qr/0")
+    assert qr.status_code==200 and qr.mimetype=="image/svg+xml" and b"<svg" in qr.data
+    assert c.get("/control/qr/1").status_code==404
+    assert c.get("/control",environ_overrides={"REMOTE_ADDR":"192.168.50.101"}).status_code==403
+
+def test_portable_snapshot_and_restore(tmp_path):
+    from portable_start import prepare, restore_database
+    from pathlib import Path
+    import sqlite3
+    app, passwords=prepare(tmp_path)
+    with app.app_context():
+        assert db.session.scalar(db.select(db.func.count()).select_from(Student))==3
+    backup=app.extensions["campus_backup_now"]()
+    assert backup.is_file()
+    with app.app_context():
+        row=db.session.scalar(db.select(Student).where(Student.roll=="DEMO003"))
+        db.session.delete(row);db.session.commit();db.session.remove();db.engine.dispose()
+    reopened,_=prepare(tmp_path)
+    with reopened.app_context():
+        assert db.session.scalar(db.select(db.func.count()).select_from(Student))==2
+        db.session.remove();db.engine.dispose()
+    restore_database(tmp_path, backup)
+    with sqlite3.connect(tmp_path/"campus-demo.sqlite3") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM student").fetchone()[0]==3

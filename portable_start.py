@@ -4,6 +4,9 @@ import ipaddress
 import secrets
 import socket
 import sys
+import sqlite3
+import threading
+from app import snapshot_sqlite
 from contextlib import contextmanager
 import tempfile
 import webbrowser
@@ -31,11 +34,13 @@ def prepare(data_dir):
         "CAMPUS_MODE": "lan",
         "CAMPUS_CLOUD_ADMIN": False,
         "SESSION_COOKIE_SECURE": False,
+        "CAMPUS_BACKUP_DIR": str(data_dir / "backups"),
     })
     credentials = {}
     with app.app_context():
         db.create_all()
-        for roll, name, department, semester, attendance, marks in DEMO_ROWS:
+        fresh = db.session.scalar(select(User.id).limit(1)) is None and db.session.scalar(select(Student.id).limit(1)) is None
+        for roll, name, department, semester, attendance, marks in DEMO_ROWS if fresh else []:
             row = db.session.scalar(select(Student).where(Student.roll == roll))
             if row is None:
                 db.session.add(Student(roll=roll, name=name, department=department,
@@ -94,6 +99,7 @@ def main():
     p.add_argument("--data-dir", type=Path, default=ROOT / "data")
     p.add_argument("--bind", type=ipaddress.IPv4Address, help="Listen on loopback plus this specific LAN IPv4 address")
     p.add_argument("--self-test", action="store_true")
+    p.add_argument("--restore", type=Path, help="Restore an existing portable backup while server is stopped")
     args = p.parse_args()
     if not 1024 <= args.port <= 65535:
         p.error("Choose a port between 1024 and 65535")
@@ -126,11 +132,46 @@ def main():
     if args.bind and (args.bind.is_loopback or args.bind.is_unspecified or args.bind.is_multicast):
         p.error("Use a specific LAN interface IPv4 address")
     with exclusive_data_dir(args.data_dir.resolve()):
-        run_server(args)
+        if args.restore:
+            restore_database(args.data_dir.resolve(), args.restore.resolve())
+        else:
+            run_server(args)
+
+def restore_database(data_dir, source):
+    live = data_dir / "campus-demo.sqlite3"
+    if source == live.resolve() or not source.is_file():
+        raise SystemExit("Choose an existing backup file, not the live database.")
+    conn = sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)
+    try:
+        if conn.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+            raise SystemExit("Backup integrity check failed")
+        required = {"student":{"id","roll","name","department","semester","attendance","marks"}, "user":{"id","username","password_hash","role","student_id"}, "audit":{"id","actor","action","record_id","created"}}
+        for table, cols in required.items():
+            if not cols.issubset({row[1] for row in conn.execute(f"PRAGMA table_info({table})")}):
+                raise SystemExit("Not a compatible CampusOS backup")
+    finally:
+        conn.close()
+    if any(Path(str(live)+suffix).exists() for suffix in ("-wal","-shm","-journal")):
+        raise SystemExit("Database sidecar exists; stop server cleanly before restoring.")
+    if live.exists():
+        print("Pre-restore snapshot:", snapshot_sqlite(live, data_dir / "backups"))
+    staged = snapshot_sqlite(source, data_dir)
+    staged.replace(live)
+    print("Restore complete. Start CampusOS normally; passwords rotate.")
 
 def run_server(args):
     app, passwords = prepare(args.data_dir.resolve())
-    print("\nCampusOS | OFFLINE DEMO - fictional data only")
+    app.config["CAMPUS_LAN_URLS"] = tuple(f"http://{ip}:{args.port}" for ip in ([] if args.local else ([str(args.bind)] if args.bind else addresses())))
+    def scheduled_backups():
+        # First snapshot immediately, then every 30 minutes. No deletion of user backups.
+        while True:
+            try:
+                app.extensions["campus_backup_now"]()
+            except Exception:
+                app.logger.exception("Scheduled snapshot failed")
+            threading.Event().wait(1800)
+    threading.Thread(target=scheduled_backups, daemon=True).start()
+    print("\nCampusOS V1.1 | OFFLINE DEMO - fictional data only")
     print("Use only on a permitted, isolated local network. Never use real student records.")
     print(f"Host/admin: http://127.0.0.1:{args.port}")
     if not args.local:

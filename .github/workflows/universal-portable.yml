@@ -41,7 +41,7 @@ jobs:
       - name: Verify source runtime
         run: python portable_start.py --self-test
       - name: Build native executable
-        run: python -m PyInstaller --noconfirm --clean --onedir --name CampusOS --add-data "templates:templates" --add-data "static:static" --collect-all flask_limiter --collect-all limits --hidden-import sqlalchemy.dialects.sqlite.pysqlite --recursive-copy-metadata flask-limiter portable_start.py
+        run: python -m PyInstaller --noconfirm --clean --onedir --name CampusOS --add-data "templates:templates" --add-data "static:static" --collect-all flask_limiter --collect-all limits --collect-all qrcode --hidden-import sqlalchemy.dialects.sqlite.pysqlite --recursive-copy-metadata flask-limiter portable_start.py
       - name: Verify frozen Unix application
         if: runner.os != 'Windows'
         run: python portable/smoke.py dist/CampusOS/CampusOS

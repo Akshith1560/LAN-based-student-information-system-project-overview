@@ -1,9 +1,17 @@
 import os
 import ipaddress
+import io
+import sqlite3
+import time
+import threading
+import uuid
+from pathlib import Path
+import qrcode
+from qrcode.image.svg import SvgPathImage
 from datetime import datetime, timezone
 from functools import wraps
 import click
-from flask import current_app, Flask, abort, flash, redirect, render_template, request, url_for, session
+from flask import current_app, send_file, Flask, abort, flash, redirect, render_template, request, url_for, session
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, current_user, login_required, login_user, logout_user
 from flask_wtf.csrf import CSRFProtect
@@ -13,6 +21,8 @@ from flask_limiter.util import get_remote_address
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash, check_password_hash
+
+VERSION = '1.1.0'
 
 db = SQLAlchemy()
 login = LoginManager()
@@ -75,10 +85,36 @@ def host_admin(f):
         return f(*args, **kwargs)
     return wrapped
 
+def snapshot_sqlite(source, directory):
+    source = Path(source).resolve()
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    final = directory / f"campus-{stamp}-{uuid.uuid4().hex[:8]}.sqlite3"
+    partial = final.with_suffix(".tmp")
+    try:
+        with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=10) as src:
+            with sqlite3.connect(partial, timeout=10) as dst:
+                src.backup(dst)
+                if dst.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                    raise RuntimeError("Snapshot integrity check failed")
+        # SQLite context managers do not close connections on Windows.
+        src.close()
+        dst.close()
+        partial.replace(final)
+        return final
+    finally:
+        if 'src' in locals():
+            src.close()
+        if 'dst' in locals():
+            dst.close()
+        partial.unlink(missing_ok=True)
+
 def create_app(config=None):
     app = Flask(__name__)
     app.config.update(SECRET_KEY=os.environ.get("CAMPUS_SECRET_KEY"),
         SQLALCHEMY_DATABASE_URI=os.environ.get("CAMPUS_DATABASE_URL"),
+        CAMPUS_LAN_URLS=(), CAMPUS_BACKUP_DIR=None,
         CAMPUS_MODE=os.environ.get("CAMPUS_MODE", "lan"),
         CAMPUS_CLOUD_ADMIN=os.environ.get("CAMPUS_CLOUD_ADMIN") == "1",
         RATELIMIT_STORAGE_URI="memory://",
@@ -107,6 +143,30 @@ def create_app(config=None):
     login.init_app(app)
     login.login_view = "sign_in"
     csrf.init_app(app)
+    started = time.monotonic()
+    active_clients = {}
+    activity_lock = threading.Lock()
+    backup_lock = threading.Lock()
+
+    def recent_clients(mark=False):
+        now = time.monotonic()
+        with activity_lock:
+            if mark and current_user.is_authenticated and current_user.role == 'client':
+                active_clients[current_user.id] = now
+            for key, seen in list(active_clients.items()):
+                if now - seen > 90:
+                    del active_clients[key]
+            return len(active_clients)
+
+    def backup_now():
+        with app.app_context(), backup_lock:
+            source = db.engine.url.database
+            directory = app.config['CAMPUS_BACKUP_DIR']
+            if not directory or db.engine.dialect.name != 'sqlite' or not source or source == ':memory:':
+                raise RuntimeError('Portable file database required')
+            result = snapshot_sqlite(source, directory)
+            return result
+    app.extensions['campus_backup_now'] = backup_now
 
     @app.before_request
     def restrict_admin_session():
@@ -141,14 +201,13 @@ def create_app(config=None):
     @app.post("/logout")
     @login_required
     def sign_out():
+        with activity_lock:
+            active_clients.pop(current_user.id, None)
         logout_user()
         session.clear()
         return redirect(url_for("sign_in"))
 
-    @app.get("/")
-    @login_required
-    def dashboard():
-        q = request.args.get("q", "").strip()[:120]
+    def visible_students(q):
         stmt = select(Student)
         if current_user.role == "client":
             stmt = stmt.where(Student.id == current_user.student_id)
@@ -157,8 +216,66 @@ def create_app(config=None):
         if q:
             stmt = stmt.where(or_(Student.roll.contains(q, autoescape=True),
                 Student.name.contains(q, autoescape=True), Student.department.contains(q, autoescape=True)))
-        rows = db.session.scalars(stmt.order_by(Student.roll).limit(200)).all()
-        return render_template("dashboard.html", students=rows, q=q)
+        return db.session.scalars(stmt.order_by(Student.roll).limit(200)).all()
+
+    @app.get("/")
+    @login_required
+    def dashboard():
+        q = request.args.get("q", "").strip()[:120]
+        recent_clients(mark=True)
+        return render_template("dashboard.html", students=visible_students(q), q=q)
+
+    @app.get("/api/records")
+    @login_required
+    def records_api():
+        q = request.args.get("q", "").strip()[:120]
+        recent_clients(mark=True)
+        return {"records": [{key:getattr(s,key) for key in ("roll","name","department","semester","attendance","marks")} for s in visible_students(q)]}
+
+    def require_lan():
+        if app.config["CAMPUS_MODE"] != "lan" or not local_request():
+            abort(403)
+
+    @app.get("/control")
+    @host_admin
+    def control():
+        require_lan()
+        return render_template("control.html", urls=app.config["CAMPUS_LAN_URLS"], backup_enabled=bool(app.config["CAMPUS_BACKUP_DIR"]), version=VERSION)
+
+    @app.get("/api/control")
+    @host_admin
+    def control_api():
+        require_lan()
+        directory = app.config["CAMPUS_BACKUP_DIR"]
+        backups = sorted(Path(directory).glob("campus-*.sqlite3")) if directory else []
+        return {"version":VERSION, "uptime":int(time.monotonic()-started), "recent_accounts":recent_clients(), "backups":len(backups), "latest_backup":backups[-1].name if backups else None}
+
+    @app.get("/control/qr/<int:index>")
+    @host_admin
+    def client_qr(index):
+        require_lan()
+        urls = app.config["CAMPUS_LAN_URLS"]
+        if index >= len(urls):
+            abort(404)
+        image = qrcode.make(urls[index], image_factory=SvgPathImage, box_size=8, border=4)
+        out = io.BytesIO()
+        image.save(out)
+        out.seek(0)
+        return send_file(out, mimetype="image/svg+xml")
+
+    @app.post("/control/backup")
+    @host_admin
+    def backup():
+        require_lan()
+        if not app.config["CAMPUS_BACKUP_DIR"]:
+            abort(404)
+        try:
+            file = backup_now()
+            flash(f"Snapshot saved: {file.name}")
+        except (OSError, sqlite3.Error, RuntimeError):
+            app.logger.exception("Portable backup failed")
+            flash("Backup failed. Check available storage and permissions.")
+        return redirect(url_for("control"))
 
     def student_values():
         def number(key, low, high, optional=False):

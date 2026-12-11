@@ -55,3 +55,6 @@ Download the **CampusOS-Windows-x64-Portable** artifact from a successful **Buil
 
 ## Universal Device Portable Server Edition
 See [Universal device guide](docs/UNIVERSAL.md). The existing Windows x64 kit remains available; new GitHub Actions builds target Linux x64/ARM64, macOS Intel/Apple Silicon and Windows ARM64. Android has a Termux setup and source archive (first-time online installation; actual Android testing pending). iOS/iPadOS are browser clients only. Each desktop package is platform-specific, not one executable for all systems.
+
+## V1.1 Intelligent Universal Server
+Client dashboards automatically refresh authorized records every three seconds. Host Control centre offers local connection QR codes, uptime, recently active client account counts and SQLite snapshots. Portable startup makes a snapshot immediately and every 30 minutes; stop the server before restoring a trusted backup. See the universal guide for commands and data-preserving upgrades. No native APK, mDNS discovery, optical Liquid Glass or offline LLM is included in this increment.
