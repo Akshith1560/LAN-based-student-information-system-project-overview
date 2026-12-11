@@ -16,7 +16,8 @@ def app():
             db.session.add(User(username=username, role=role, student_id=student_id,
                 password_hash=generate_password_hash("sample-test-password")))
         db.session.commit()
-        yield app
+    yield app
+    with app.app_context():
         db.session.remove()
         db.drop_all()
 
@@ -50,15 +51,18 @@ def test_admin_crud_and_audit(app):
     assert signin(c,"admin").status_code == 302
     data = {"roll":"C003","name":"Sample Three","department":"CCB","semester":"5","attendance":"80","marks":"90"}
     assert c.post("/students/new",data=data).status_code == 302
-    row = db.session.scalar(db.select(Student).where(Student.roll=="C003"))
-    assert row is not None
-    rid = row.id
+    with app.app_context():
+        row = db.session.scalar(db.select(Student).where(Student.roll=="C003"))
+        assert row is not None
+        rid = row.id
     data["marks"] = "95"
     assert c.post(f"/students/{rid}/edit",data=data).status_code == 302
-    assert db.session.get(Student,rid).marks == 95
+    with app.app_context():
+        assert db.session.get(Student,rid).marks == 95
     assert c.post(f"/students/{rid}/delete").status_code == 302
-    assert db.session.get(Student,rid) is None
-    assert db.session.scalar(db.select(db.func.count()).select_from(Audit)) == 3
+    with app.app_context():
+        assert db.session.get(Student,rid) is None
+        assert db.session.scalar(db.select(db.func.count()).select_from(Audit)) == 3
 
 def test_admin_session_cannot_move_to_lan(app):
     c = app.test_client()
@@ -94,13 +98,15 @@ def test_live_api_scope_and_update(app):
     admin = app.test_client()
     client = app.test_client()
     assert admin.get("/api/records").status_code == 302
-    signin(admin,"admin")
-    signin(client,"client","192.168.1.101")
+    assert signin(admin,"admin").status_code == 302
+    assert signin(client,"client","192.168.1.101").status_code == 302
+    assert b"Sample Two" not in client.get("/").data
     rows = client.get("/api/records").json["records"]
     assert len(rows)==1 and rows[0]["roll"]=="A001"
     assert client.get("/api/records?q=B002").json["records"] == []
-    student = db.session.scalar(db.select(Student).where(Student.roll=="A001"))
-    assert admin.post(f"/students/{student.id}/edit",data={"roll":"A001","name":"Sample One","department":"CCB","semester":"5","marks":"97","attendance":"80"}).status_code == 302
+    with app.app_context():
+        student_id = db.session.scalar(db.select(Student.id).where(Student.roll=="A001"))
+    assert admin.post(f"/students/{student_id}/edit",data={"roll":"A001","name":"Sample One","department":"CCB","semester":"5","marks":"97","attendance":"80"}).status_code == 302
     assert client.get("/api/records").json["records"][0]["marks"]==97
     assert client.get("/control").status_code==403
     assert client.get("/api/control").status_code==403
