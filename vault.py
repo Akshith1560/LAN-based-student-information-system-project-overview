@@ -61,4 +61,15 @@ def interactive_vault(seal,unseal,data_dir):
     except ImportError:
         raise SystemExit("Vault cryptography dependency unavailable on this platform; use desktop edition.")
     except Exception as exc:
-        raise SystemExit("Vault operation failed: wrong passphrase, damaged archive, invalid snapshot, or destination exists.") from exc
+        from cryptography.exceptions import InvalidTag
+        if isinstance(exc,InvalidTag):
+            message="Wrong passphrase or archive authentication failed. No output was written."
+        elif isinstance(exc,FileExistsError):
+            message="Destination already exists. Original files retained; choose another snapshot or archive."
+        elif isinstance(exc,ValueError):
+            message=str(exc)
+        elif isinstance(exc,OSError):
+            message="File access failed. Check storage and permissions."
+        else:
+            message="Vault operation failed. No overwrite performed."
+        raise SystemExit(message) from exc

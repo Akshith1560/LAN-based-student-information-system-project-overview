@@ -47,13 +47,15 @@ public class MainActivity extends Activity {
     }
     private void display(){
         output.setText(status);
+        if(running)getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         start.setEnabled(!running);stop.setEnabled(running);open.setEnabled(running);
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         ScrollView scroll=new ScrollView(this);
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(32,44,32,32);
-        TextView title=new TextView(this);title.setText("CampusOS Server");title.setTextSize(29);title.setTypeface(null,Typeface.BOLD);box.addView(title);
+        TextView title=new TextView(this);title.setText("CampusOS Server 2.0.1");title.setTextSize(29);title.setTypeface(null,Typeface.BOLD);box.addView(title);
         TextView note=new TextView(this);note.setText("Experimental native host • Synthetic records only\nStart locally or on an approved isolated Wi-Fi/Ethernet network. Keep the app running; Android can stop background processes.");note.setPadding(0,16,0,16);box.addView(note);
         lan=new Switch(this);lan.setText("Enable LAN access (private network only)");lan.setChecked(false);box.addView(lan);
         start=new Button(this);start.setText("Start server");box.addView(start);
@@ -69,7 +71,7 @@ public class MainActivity extends Activity {
                 try{
                     status=bridge().callAttr("start",getFilesDir().getAbsolutePath(),ip).toString();
                     running=true;
-                }catch(Exception e){status="Startup failed: "+e.getClass().getSimpleName();running=false;}
+                }catch(Exception e){status="Startup failed: "+e.getClass().getSimpleName()+"\n"+String.valueOf(e.getMessage())+"\nIf port 8000 is occupied, stop the other local server first.";running=false;}
                 runOnUiThread(this::display);
             });
         });

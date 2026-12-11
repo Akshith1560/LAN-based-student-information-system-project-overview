@@ -43,6 +43,12 @@ jobs:
         run: |
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
           gradle -p native-android :app:assembleDebug --no-daemon
+      - name: Verify APK metadata and signature
+        run: |
+          apk=$(find native-android/app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          test -n "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | head -20
       - uses: actions/upload-artifact@v4
         with:
           name: CampusOS-Android-Native-Host-Experimental

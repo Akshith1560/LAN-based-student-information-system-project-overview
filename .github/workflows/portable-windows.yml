@@ -38,8 +38,11 @@ jobs:
           Copy-Item docs\PORTABLE.md "$root\DEMO-GUIDE.md"
           Copy-Item docs\UNIVERSAL.md "$root\UNIVERSAL-GUIDE.md"
           Copy-Item docs\V2.md "$root\V2.md"
+          Copy-Item docs\V2.0.1.md "$root\V2.0.1.md"
           & "$runtime\python.exe" "$root\portable_start.py" --self-test
           if ($LASTEXITCODE -ne 0) { throw 'Embedded Python self-test failed' }
+          & "$runtime\python.exe" "$root\portable_start.py" --recovery-self-test
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded Python recovery test failed' }
       - name: Windows server smoke test
         shell: pwsh
         run: |

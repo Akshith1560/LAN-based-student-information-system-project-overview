@@ -280,7 +280,9 @@ def test_v2_announcements_and_account_revocation(app):
     assert client.get("/accounts").status_code==403
     with app.app_context():
         sid=db.session.scalar(db.select(Student.id).where(Student.roll=="A001"))
-    assert admin.post("/accounts",data={"username":"client","password":"changed-test-password","student_id":str(sid)}).status_code==302
+    with app.app_context():
+        uid=db.session.scalar(db.select(User.id).where(User.username=="client"))
+    assert admin.post(f"/accounts/{uid}/reset",data={"password":"changed-test-password","confirm_password":"changed-test-password"}).status_code==302
     assert client.get("/api/records").status_code==302
     assert signin(client,"client").status_code==200
     assert client.post("/login",data={"username":"client","password":"changed-test-password"}).status_code==302
@@ -326,3 +328,29 @@ def test_v2_additive_upgrade_preserves_existing_records(tmp_path):
         assert db.session.scalar(db.select(db.func.count()).select_from(AcademicEntry))==0
         assert db.session.scalar(db.select(db.func.count()).select_from(Announcement))==0
         db.session.remove();db.engine.dispose()
+
+def test_rc2_create_and_reset_distinct_actions(app):
+    admin=app.test_client(); client=app.test_client()
+    assert signin(admin,"admin").status_code==302
+    with app.app_context():
+        sid=db.session.scalar(db.select(Student.id).where(Student.roll=="B002"))
+    password="synthetic-client-passphrase"
+    data={"username":"student-04","password":password,"confirm_password":password,"student_id":str(sid)}
+    r=admin.post("/accounts",data=data,follow_redirects=True)
+    assert b"Client account created." in r.data
+    assert client.post("/login",data={"username":"student-04","password":password}).status_code==302
+    assert client.get("/api/records").json["records"][0]["roll"]=="B002"
+    data["password"]=data["confirm_password"]="different-test-passphrase"
+    assert b"Username already exists" in admin.post("/accounts",data=data,follow_redirects=True).data
+    assert client.get("/api/records").status_code==200
+    with app.app_context():
+        uid=db.session.scalar(db.select(User.id).where(User.username=="student-04"))
+        aid=db.session.scalar(db.select(User.id).where(User.username=="admin"))
+    assert client.post(f"/accounts/{uid}/reset",data=data).status_code==403
+    assert admin.post(f"/accounts/{aid}/reset",data=data).status_code==403
+    assert b"Passwords do not match" in admin.post(f"/accounts/{uid}/reset",data={"password":data["password"],"confirm_password":"mismatch"}).data
+    assert client.get("/api/records").status_code==200
+    assert admin.post(f"/accounts/{uid}/reset",data=data).status_code==302
+    assert client.get("/api/records").status_code==302
+    assert client.post("/login",data={"username":"student-04","password":password}).status_code==200
+    assert client.post("/login",data={"username":"student-04","password":data["password"]}).status_code==302

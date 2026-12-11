@@ -27,7 +27,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash, check_password_hash
 
-VERSION = '2.0.0-rc1'
+VERSION = '2.0.1-rc2'
 
 db = SQLAlchemy()
 login = LoginManager()
@@ -526,32 +526,60 @@ def create_app(config=None):
         rows=db.session.scalars(select(Audit).order_by(Audit.id.desc()).limit(200)).all()
         return render_template("audit.html",rows=rows)
 
+    def account_password():
+        password = request.form.get("password","")
+        if not 12 <= len(password) <= 128:
+            raise ValueError("Password must contain 12–128 characters.")
+        if password != request.form.get("confirm_password",password):
+            raise ValueError("Passwords do not match.")
+        return generate_password_hash(password)
+
     @app.route("/accounts",methods=["GET","POST"])
     @host_admin
     def accounts():
         if request.method=="POST":
             username=request.form.get("username","").strip()
-            password=request.form.get("password","")
             try:
-                sid=int(request.form["student_id"])
-                if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}",username) or username.startswith("demo-") or not 12<=len(password)<=128 or not db.session.get(Student,sid):
-                    raise ValueError()
-                user=db.session.scalar(select(User).where(User.username==username))
-                if user is None:
-                    user=User(username=username,role="client",student_id=sid,password_hash=generate_password_hash(password))
-                    db.session.add(user)
-                elif user.role=="client" and user.student_id==sid:
-                    user.password_hash=generate_password_hash(password)
-                else:
-                    raise ValueError()
-                db.session.flush();db.session.add(Audit(actor=current_user.username,action="account-update",record_id=user.id));db.session.commit()
-                flash("Client account saved. Existing sessions are invalidated after password reset.")
-            except (ValueError,KeyError,IntegrityError):
-                db.session.rollback();flash("Invalid account details or reserved username.")
+                if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}",username):
+                    raise ValueError("Use 1–80 letters, digits, periods, underscores or hyphens.")
+                if username.lower().startswith("demo-"):
+                    raise ValueError("Choose a new username. The demo- prefix is reserved.")
+                sid=int(request.form.get("student_id",""))
+                if not db.session.get(Student,sid):
+                    raise ValueError("Select an existing student.")
+                if db.session.scalar(select(User.id).where(func.lower(User.username)==username.lower())):
+                    raise ValueError("Username already exists. Use its Reset password button.")
+                user=User(username=username,role="client",student_id=sid,password_hash=account_password())
+                db.session.add(user);db.session.flush()
+                db.session.add(Audit(actor=current_user.username,action="account-create",record_id=user.id));db.session.commit()
+                flash("Client account created. Sign in from a separate browser with the new credentials.")
+            except ValueError as exc:
+                db.session.rollback();flash(str(exc) or "Invalid student or password.")
+            except IntegrityError:
+                db.session.rollback();flash("Username already exists or student is no longer available.")
             return redirect(url_for("accounts"))
-        users=db.session.execute(select(User.username,User.role,Student.roll).outerjoin(Student,Student.id==User.student_id).order_by(User.username)).all()
+        users=db.session.execute(select(User.id,User.username,User.role,Student.roll).outerjoin(Student,Student.id==User.student_id).order_by(User.username)).all()
         students=db.session.scalars(select(Student).order_by(Student.roll)).all()
         return render_template("accounts.html",users=users,students=students)
+
+    @app.route("/accounts/<int:account_id>/reset",methods=["GET","POST"])
+    @host_admin
+    def account_reset(account_id):
+        user=db.get_or_404(User,account_id)
+        if user.role!="client":
+            abort(403)
+        if request.method=="POST":
+            try:
+                user.password_hash=account_password()
+                db.session.add(Audit(actor=current_user.username,action="account-reset",record_id=user.id))
+                db.session.commit()
+                with activity_lock:
+                    active_clients.pop(user.id,None)
+                flash("Password reset. All previous sessions for this account are invalidated.")
+                return redirect(url_for("accounts"))
+            except ValueError as exc:
+                db.session.rollback();flash(str(exc))
+        return render_template("account_reset.html",account=user)
 
     @app.get("/health")
     def health():

@@ -14,6 +14,7 @@ from pathlib import Path
 
 exe = str(Path(sys.argv[1]).resolve())
 subprocess.run([exe, "--self-test"], check=True, timeout=90)
+subprocess.run([exe, "--recovery-self-test"], check=True, timeout=90)
 with tempfile.TemporaryDirectory() as tmp:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
