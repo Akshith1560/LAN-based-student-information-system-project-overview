@@ -8,6 +8,7 @@ import subprocess
 import sys
 import sqlite3
 import threading
+from network_discovery import NetworkDiscovery, persistent_name
 from app import snapshot_sqlite
 from contextlib import contextmanager
 import tempfile
@@ -154,10 +155,16 @@ def main():
     p.add_argument("--data-dir", type=Path, default=ROOT / "data")
     p.add_argument("--bind", type=ipaddress.IPv4Address, help="Listen on loopback plus this specific LAN IPv4 address")
     p.add_argument("--self-test", action="store_true")
+    p.add_argument("--no-discovery", action="store_true", help="Disable local multicast DNS")
+    p.add_argument("--list-interfaces", action="store_true", help="List private LAN addresses and exit")
     p.add_argument("--restore", type=Path, help="Restore an existing portable backup while server is stopped")
     args = p.parse_args()
     if not 1024 <= args.port <= 65535:
         p.error("Choose a port between 1024 and 65535")
+    if args.list_interfaces:
+        for ip,label in network_candidates():
+            print(f"{ip}  {label}")
+        return
     if args.self_test:
         with tempfile.TemporaryDirectory() as tmp:
             app, passwords = prepare(Path(tmp))
@@ -216,9 +223,22 @@ def restore_database(data_dir, source):
 
 def run_server(args):
     app, passwords = prepare(args.data_dir.resolve())
-    candidates = [] if args.local else [(str(args.bind),"Explicitly selected adapter")] if args.bind else network_candidates()
-    app.config["CAMPUS_LAN_URLS"] = tuple(f"http://{ip}:{args.port}" for ip,_ in candidates)
-    app.config["CAMPUS_LAN_LABELS"] = tuple(label for _,label in candidates)
+    def candidates_now():
+        if args.local:
+            return []
+        found = network_candidates()
+        if args.bind:
+            return [(ip,label) for ip,label in found if ip == str(args.bind)]
+        return found
+    candidates = candidates_now()
+    if args.bind and not candidates:
+        raise SystemExit("Selected adapter is not detected. Check its IPv4 address.")
+    discovery = NetworkDiscovery(candidates_now, args.port,
+        persistent_name(args.data_dir.resolve()), enabled=not (args.local or args.no_discovery),
+        local_only=args.local, explicit_bind=bool(args.bind))
+    app.extensions["campus_network"] = discovery
+    discovery.refresh()
+    discovery.start()
     def scheduled_backups():
         # First snapshot immediately, then every 30 minutes. No deletion of user backups.
         while True:
@@ -228,7 +248,7 @@ def run_server(args):
                 app.logger.exception("Scheduled snapshot failed")
             threading.Event().wait(1800)
     threading.Thread(target=scheduled_backups, daemon=True).start()
-    print("\nCampusOS V1.1.1 | OFFLINE DEMO - fictional data only")
+    print("\nCampusOS V1.2 | OFFLINE DEMO - fictional data only")
     print("Use only on a permitted, isolated local network. Never use real student records.")
     print(f"Host/admin: http://127.0.0.1:{args.port}")
     if not args.local:
@@ -244,10 +264,13 @@ def run_server(args):
             webbrowser.open(f"http://127.0.0.1:{args.port}")
         except Exception:
             pass
-    if args.bind:
-        serve(app, listen=f"127.0.0.1:{args.port} {args.bind}:{args.port}")
-    else:
-        serve(app, host="127.0.0.1" if args.local else "0.0.0.0", port=args.port)
+    try:
+        if args.bind:
+            serve(app, listen=f"127.0.0.1:{args.port} {args.bind}:{args.port}")
+        else:
+            serve(app, host="127.0.0.1" if args.local else "0.0.0.0", port=args.port)
+    finally:
+        discovery.close()
 
 if __name__ == "__main__":
     main()

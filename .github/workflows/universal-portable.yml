@@ -4,6 +4,7 @@ on:
     paths:
       - 'app.py'
       - 'portable_start.py'
+      - 'network_discovery.py'
       - 'requirements-portable.txt'
       - 'portable/**'
       - 'templates/**'
@@ -41,7 +42,7 @@ jobs:
       - name: Verify source runtime
         run: python portable_start.py --self-test
       - name: Build native executable
-        run: python -m PyInstaller --noconfirm --clean --onedir --name CampusOS --add-data "templates:templates" --add-data "static:static" --collect-all flask_limiter --collect-all limits --collect-all qrcode --hidden-import sqlalchemy.dialects.sqlite.pysqlite --recursive-copy-metadata flask-limiter portable_start.py
+        run: python -m PyInstaller --noconfirm --clean --onedir --name CampusOS --add-data "templates:templates" --add-data "static:static" --collect-all flask_limiter --collect-all limits --collect-all qrcode --collect-all zeroconf --hidden-import sqlalchemy.dialects.sqlite.pysqlite --recursive-copy-metadata flask-limiter portable_start.py
       - name: Verify frozen Unix application
         if: runner.os != 'Windows'
         run: python portable/smoke.py dist/CampusOS/CampusOS
@@ -86,7 +87,7 @@ jobs:
       - name: Package Android source (not an APK)
         run: |
           mkdir -p android-kit/CampusOS
-          cp -r app.py portable_start.py requirements-portable.txt templates static android docs/UNIVERSAL.md android-kit/CampusOS/
+          cp -r app.py portable_start.py network_discovery.py requirements-portable.txt templates static android docs/UNIVERSAL.md android-kit/CampusOS/
           tar -czf CampusOS-Android-Termux-Source.tar.gz -C android-kit CampusOS
           sha256sum CampusOS-Android-Termux-Source.tar.gz > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4

@@ -22,7 +22,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash, check_password_hash
 
-VERSION = '1.1.1'
+VERSION = '1.2.0'
 
 db = SQLAlchemy()
 login = LoginManager()
@@ -236,16 +236,26 @@ def create_app(config=None):
         if app.config["CAMPUS_MODE"] != "lan" or not local_request():
             abort(403)
 
+    def network_state():
+        discovery = app.extensions.get("campus_network")
+        if discovery:
+            return discovery.snapshot()
+        labels = app.config["CAMPUS_LAN_LABELS"]
+        return {"revision":0,"interfaces":[{"url":url,"label":labels[i] if i < len(labels) else "LAN interface"}
+            for i,url in enumerate(app.config["CAMPUS_LAN_URLS"])],
+            "hostname_url":None,"discovery":"disabled","mode":"lan","last_checked":None}
+
     @app.get("/control")
     @host_admin
     def control():
         require_lan()
-        urls = app.config["CAMPUS_LAN_URLS"]
+        state = network_state()
+        urls = tuple(item["url"] for item in state["interfaces"])
         selected = request.args.get("interface", 0, type=int)
         if not 0 <= selected < len(urls):
             selected = 0
-        labels = app.config["CAMPUS_LAN_LABELS"]
-        return render_template("control.html", urls=urls, labels=labels, selected=selected, backup_enabled=bool(app.config["CAMPUS_BACKUP_DIR"]), version=VERSION)
+        labels = tuple(item["label"] for item in state["interfaces"])
+        return render_template("control.html", urls=urls, labels=labels, selected=selected, network=state, backup_enabled=bool(app.config["CAMPUS_BACKUP_DIR"]), version=VERSION)
 
     @app.get("/api/control")
     @host_admin
@@ -253,16 +263,32 @@ def create_app(config=None):
         require_lan()
         directory = app.config["CAMPUS_BACKUP_DIR"]
         backups = sorted(Path(directory).glob("campus-*.sqlite3")) if directory else []
-        return {"version":VERSION, "uptime":int(time.monotonic()-started), "recent_accounts":recent_clients(), "backups":len(backups), "latest_backup":backups[-1].name if backups else None}
+        return {"version":VERSION, "uptime":int(time.monotonic()-started), "recent_accounts":recent_clients(), "backups":len(backups), "latest_backup":backups[-1].name if backups else None, "network":network_state()}
 
     @app.get("/control/qr/<int:index>")
     @host_admin
     def client_qr(index):
         require_lan()
-        urls = app.config["CAMPUS_LAN_URLS"]
+        urls = tuple(item["url"] for item in network_state()["interfaces"])
         if index >= len(urls):
             abort(404)
-        image = qrcode.make(urls[index], image_factory=SvgPathImage, box_size=8, border=4)
+        return render_qr(urls[index])
+
+    @app.get("/control/qr")
+    @host_admin
+    def selected_qr():
+        require_lan()
+        state = network_state()
+        allowed = {item["url"] for item in state["interfaces"]}
+        if state["hostname_url"]:
+            allowed.add(state["hostname_url"])
+        value = request.args.get("url", "")
+        if value not in allowed:
+            abort(404)
+        return render_qr(value)
+
+    def render_qr(value):
+        image = qrcode.make(value, image_factory=SvgPathImage, box_size=8, border=4)
         out = io.BytesIO()
         image.save(out)
         out.seek(0)

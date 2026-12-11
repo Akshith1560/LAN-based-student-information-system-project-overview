@@ -169,3 +169,51 @@ def test_qr_interface_selector(app):
     client=app.test_client()
     assert signin(client,"client").status_code==302
     assert client.get("/control?interface=1").status_code==403
+
+def test_discovery_changes_and_fallback(tmp_path):
+    from network_discovery import NetworkDiscovery, persistent_name
+    candidates=[("192.168.50.100","Wi-Fi")]
+    class Publisher:
+        def __init__(self): self.calls=[];self.fail=False
+        def publish(self,ip,port,name):
+            self.calls.append((ip,port,name))
+            if self.fail: raise OSError("multicast unavailable")
+        def close(self): pass
+    pub=Publisher()
+    name=persistent_name(tmp_path)
+    assert persistent_name(tmp_path)==name
+    d=NetworkDiscovery(lambda:list(candidates),8000,name,publisher=pub)
+    d.refresh(); first=d.snapshot()
+    assert first["discovery"]=="advertised" and first["hostname_url"].endswith(".local:8000")
+    d.refresh();assert d.snapshot()["revision"]==first["revision"] and len(pub.calls)==1
+    candidates[:]=[("192.168.51.100","Ethernet")]
+    d.refresh(); second=d.snapshot()
+    assert second["revision"]>first["revision"] and second["interfaces"][0]["url"]=="http://192.168.51.100:8000"
+    assert second["hostname_url"]==first["hostname_url"]
+    candidates.clear();d.refresh()
+    assert d.snapshot()["discovery"]=="no-interface" and not d.snapshot()["hostname_url"]
+    candidates.append(("192.168.52.100","Wi-Fi"));pub.fail=True;d.refresh()
+    assert d.snapshot()["discovery"]=="unavailable" and d.snapshot()["interfaces"]
+    pub.fail=False;d.refresh()
+    assert d.snapshot()["discovery"]=="advertised"
+    d.close()
+    local=NetworkDiscovery(lambda:list(candidates),8000,name,enabled=False,local_only=True,publisher=pub)
+    before=len(pub.calls);local.refresh()
+    assert not local.snapshot()["interfaces"] and len(pub.calls)==before
+    local.close()
+
+def test_dynamic_qr_requires_current_url_and_admin(app):
+    class Discovery:
+        def snapshot(self):
+            return {"revision":2,"interfaces":[{"url":"http://192.168.50.111:8000","label":"Wi-Fi"}],
+                    "hostname_url":"http://campusos-test.local:8000","discovery":"advertised","mode":"lan","last_checked":123}
+    app.extensions["campus_network"]=Discovery()
+    c=app.test_client();assert signin(c,"admin").status_code==302
+    assert c.get("/api/control").json["network"]["revision"]==2
+    assert c.get("/control/qr",query_string={"url":"http://192.168.50.111:8000"}).mimetype=="image/svg+xml"
+    assert c.get("/control/qr",query_string={"url":"http://campusos-test.local:8000"}).status_code==200
+    assert c.get("/control/qr",query_string={"url":"http://192.168.50.100:8000"}).status_code==404
+    assert c.get("/control/qr",query_string={"url":"https://example.com"}).status_code==404
+    client=app.test_client();assert signin(client,"client").status_code==302
+    assert client.get("/control/qr",query_string={"url":"http://campusos-test.local:8000"}).status_code==403
+    assert client.get("/api/control").status_code==403
