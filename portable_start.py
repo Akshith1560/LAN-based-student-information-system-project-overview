@@ -3,6 +3,8 @@ import argparse
 import ipaddress
 import secrets
 import socket
+import json
+import subprocess
 import sys
 import sqlite3
 import threading
@@ -64,12 +66,65 @@ def prepare(data_dir):
         db.session.commit()
     return app, credentials
 
-def addresses():
+PRIVATE_LAN = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"))
+
+def lan_ip(value):
     try:
-        candidates = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
-        return sorted({r[4][0] for r in candidates if not ipaddress.ip_address(r[4][0]).is_loopback})
-    except OSError:
+        ip = ipaddress.IPv4Address(value)
+        return str(ip) if any(ip in network for network in PRIVATE_LAN) else None
+    except (ValueError, TypeError):
+        return None
+
+def windows_interfaces():
+    """Read-only physical-adapter inventory; never change networking."""
+    if sys.platform != "win32":
         return []
+    script = (
+        "Get-NetAdapter -Physical -ErrorAction Stop | Where-Object Status -eq 'Up' | "
+        "ForEach-Object { $a = $_; "
+        "Get-NetIPAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | "
+        "Where-Object AddressState -eq 'Preferred' | ForEach-Object { "
+        "[PSCustomObject]@{ip=$_.IPAddress; name=$a.Name} } } | ConvertTo-Json -Compress"
+    )
+    try:
+        result = subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command",script],
+            capture_output=True,text=True,timeout=6,check=True,
+            creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        payload = json.loads(result.stdout or "[]")
+        return [payload] if isinstance(payload,dict) else payload if isinstance(payload,list) else []
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+def route_address():
+    # UDP connect only asks the kernel for its source address; no packet is sent.
+    try:
+        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+            sock.connect(("192.0.2.1",9))
+            return lan_ip(sock.getsockname()[0])
+    except OSError:
+        return None
+
+def rank_addresses(physical, hostname, route):
+    """Prefer physical adapters, then route-selected source, then other private addresses."""
+    names = {}
+    for item in physical:
+        ip = lan_ip(item.get("ip"))
+        if ip:
+            names[ip] = str(item.get("name") or "Physical adapter")
+    all_ips = set(names)
+    all_ips.update(ip for raw in hostname if (ip := lan_ip(raw)))
+    if route := lan_ip(route):
+        all_ips.add(route)
+    def rank(ip):
+        return (0 if ip in names else 1, 0 if ip == route else 1, int(ipaddress.IPv4Address(ip)))
+    return [(ip,names.get(ip,"Other LAN interface")) for ip in sorted(all_ips,key=rank)]
+
+def network_candidates():
+    try:
+        hostname = [r[4][0] for r in socket.getaddrinfo(socket.gethostname(),None,socket.AF_INET)]
+    except OSError:
+        hostname = []
+    return rank_addresses(windows_interfaces(),hostname,route_address())
 
 @contextmanager
 def exclusive_data_dir(data_dir):
@@ -129,7 +184,7 @@ def main():
         return
     if args.local and args.bind:
         p.error("--local and --bind cannot be combined")
-    if args.bind and (args.bind.is_loopback or args.bind.is_unspecified or args.bind.is_multicast):
+    if args.bind and not lan_ip(str(args.bind)):
         p.error("Use a specific LAN interface IPv4 address")
     with exclusive_data_dir(args.data_dir.resolve()):
         if args.restore:
@@ -161,7 +216,9 @@ def restore_database(data_dir, source):
 
 def run_server(args):
     app, passwords = prepare(args.data_dir.resolve())
-    app.config["CAMPUS_LAN_URLS"] = tuple(f"http://{ip}:{args.port}" for ip in ([] if args.local else ([str(args.bind)] if args.bind else addresses())))
+    candidates = [] if args.local else [(str(args.bind),"Explicitly selected adapter")] if args.bind else network_candidates()
+    app.config["CAMPUS_LAN_URLS"] = tuple(f"http://{ip}:{args.port}" for ip,_ in candidates)
+    app.config["CAMPUS_LAN_LABELS"] = tuple(label for _,label in candidates)
     def scheduled_backups():
         # First snapshot immediately, then every 30 minutes. No deletion of user backups.
         while True:
@@ -171,12 +228,12 @@ def run_server(args):
                 app.logger.exception("Scheduled snapshot failed")
             threading.Event().wait(1800)
     threading.Thread(target=scheduled_backups, daemon=True).start()
-    print("\nCampusOS V1.1 | OFFLINE DEMO - fictional data only")
+    print("\nCampusOS V1.1.1 | OFFLINE DEMO - fictional data only")
     print("Use only on a permitted, isolated local network. Never use real student records.")
     print(f"Host/admin: http://127.0.0.1:{args.port}")
     if not args.local:
-        for ip in ([str(args.bind)] if args.bind else addresses()):
-            print(f"Candidate client URL: http://{ip}:{args.port}")
+        for index,(ip,label) in enumerate(candidates):
+            print(f"{'Suggested' if index == 0 else 'Alternative'} client URL: http://{ip}:{args.port} ({label})")
         print("Confirm the host LAN IPv4 address in network settings (ipconfig on Windows). No firewall changes are automated.")
     print("\nPasswords are regenerated each launch; keep this window private.")
     for name, password in passwords.items():

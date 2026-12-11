@@ -144,3 +144,28 @@ def test_portable_snapshot_and_restore(tmp_path):
     restore_database(tmp_path, backup)
     with sqlite3.connect(tmp_path/"campus-demo.sqlite3") as conn:
         assert conn.execute("SELECT COUNT(*) FROM student").fetchone()[0]==3
+
+def test_rank_lan_addresses():
+    from portable_start import rank_addresses
+    results = rank_addresses(
+        [{"ip":"192.168.29.41","name":"Wi-Fi"},{"ip":"169.254.1.2","name":"Disconnected"}],
+        ["172.20.0.1","192.168.29.41","127.0.0.1","8.8.8.8","169.254.1.2"],"172.20.0.1")
+    assert results == [("192.168.29.41","Wi-Fi"),("172.20.0.1","Other LAN interface")]
+    assert rank_addresses([],["192.168.1.10","192.168.2.20"],"192.168.2.20")[0][0]=="192.168.2.20"
+    assert rank_addresses([],["127.0.0.1","0.0.0.0","224.0.0.1"],None)==[]
+
+def test_qr_interface_selector(app):
+    app.config.update(CAMPUS_LAN_URLS=("http://192.168.29.41:8000","http://172.20.0.1:8000"),
+                      CAMPUS_LAN_LABELS=("Wi-Fi","Other LAN interface"))
+    c=app.test_client()
+    assert signin(c,"admin").status_code==302
+    first=c.get("/control").data
+    second=c.get("/control?interface=1").data
+    assert b'<img width="208" height="208"' in first
+    assert b'src="/control/qr/0"' in first and b'src="/control/qr/1"' not in first
+    assert b'src="/control/qr/1"' in second and b'src="/control/qr/0"' not in second
+    assert b'src="/control/qr/0"' in c.get("/control?interface=999").data
+    assert c.get("/control/qr/0").data != c.get("/control/qr/1").data
+    client=app.test_client()
+    assert signin(client,"client").status_code==302
+    assert client.get("/control?interface=1").status_code==403

@@ -36,6 +36,7 @@ jobs:
           Copy-Item templates,static -Destination $root -Recurse
           Copy-Item portable\*.cmd,portable\README.txt -Destination $root
           Copy-Item docs\PORTABLE.md "$root\DEMO-GUIDE.md"
+          Copy-Item docs\UNIVERSAL.md "$root\UNIVERSAL-GUIDE.md"
           & "$runtime\python.exe" "$root\portable_start.py" --self-test
           if ($LASTEXITCODE -ne 0) { throw 'Embedded Python self-test failed' }
       - name: Windows server smoke test

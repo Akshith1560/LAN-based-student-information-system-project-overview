@@ -22,7 +22,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash, check_password_hash
 
-VERSION = '1.1.0'
+VERSION = '1.1.1'
 
 db = SQLAlchemy()
 login = LoginManager()
@@ -114,7 +114,7 @@ def create_app(config=None):
     app = Flask(__name__)
     app.config.update(SECRET_KEY=os.environ.get("CAMPUS_SECRET_KEY"),
         SQLALCHEMY_DATABASE_URI=os.environ.get("CAMPUS_DATABASE_URL"),
-        CAMPUS_LAN_URLS=(), CAMPUS_BACKUP_DIR=None,
+        CAMPUS_LAN_URLS=(), CAMPUS_LAN_LABELS=(), CAMPUS_BACKUP_DIR=None,
         CAMPUS_MODE=os.environ.get("CAMPUS_MODE", "lan"),
         CAMPUS_CLOUD_ADMIN=os.environ.get("CAMPUS_CLOUD_ADMIN") == "1",
         RATELIMIT_STORAGE_URI="memory://",
@@ -240,7 +240,12 @@ def create_app(config=None):
     @host_admin
     def control():
         require_lan()
-        return render_template("control.html", urls=app.config["CAMPUS_LAN_URLS"], backup_enabled=bool(app.config["CAMPUS_BACKUP_DIR"]), version=VERSION)
+        urls = app.config["CAMPUS_LAN_URLS"]
+        selected = request.args.get("interface", 0, type=int)
+        if not 0 <= selected < len(urls):
+            selected = 0
+        labels = app.config["CAMPUS_LAN_LABELS"]
+        return render_template("control.html", urls=urls, labels=labels, selected=selected, backup_enabled=bool(app.config["CAMPUS_BACKUP_DIR"]), version=VERSION)
 
     @app.get("/api/control")
     @host_admin

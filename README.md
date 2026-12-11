@@ -58,3 +58,5 @@ See [Universal device guide](docs/UNIVERSAL.md). The existing Windows x64 kit re
 
 ## V1.1 Intelligent Universal Server
 Client dashboards automatically refresh authorized records every three seconds. Host Control centre offers local connection QR codes, uptime, recently active client account counts and SQLite snapshots. Portable startup makes a snapshot immediately and every 30 minutes; stop the server before restoring a trusted backup. See the universal guide for commands and data-preserving upgrades. No native APK, mDNS discovery, optical Liquid Glass or offline LLM is included in this increment.
+
+V1.1.1: prioritizes physical LAN interfaces on Windows and provides one selectable client QR. See the [physical acceptance report](docs/acceptance/V1.1.md) for user-reported results and the outstanding QR retest.
