@@ -1,0 +1,53 @@
+name: CampusOS tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - name: JavaScript syntax checks
+        run: node --check static/control.js && node --check static/live.js && node --check static/theme.js && node --check static/report.js
+  mysql:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:9
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-root
+          MYSQL_DATABASE: campusos_test
+          MYSQL_USER: campus_test
+          MYSQL_PASSWORD: ci-only-password
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      CAMPUS_TEST_DATABASE_URL: mysql+pymysql://campus_test:ci-only-password@127.0.0.1:3306/campusos_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - name: Build cloud container
+        run: docker build -t campusos-ci .
+      - name: Smoke test cloud container
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name campusos-smoke --network host -e CAMPUS_MODE=cloud -e CAMPUS_CLOUD_ADMIN=1 -e CAMPUS_DATABASE_URL="$CAMPUS_TEST_DATABASE_URL" -e CAMPUS_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')" -e PORT=8000 campusos-ci
+          trap 'docker logs campusos-smoke; docker rm -f campusos-smoke >/dev/null' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/health | grep '"status":"ready"'
+          curl -fsS http://127.0.0.1:8000/login | grep 'Welcome to CampusOS'
+          curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/ | grep '^302$'

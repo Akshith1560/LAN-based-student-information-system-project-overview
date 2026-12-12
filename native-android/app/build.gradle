@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+android {
+    namespace 'org.campusos.portable'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.campusos.portable'
+        minSdk 24
+        targetSdk 35
+        versionCode 20003
+        versionName '2.0.2-android-rc'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+chaquopy {
+    defaultConfig {
+        version = '3.11'
+        extractPackages 'campus_runtime'
+        pip {
+            install 'Flask>=3.1,<4'
+            install 'Flask-SQLAlchemy==3.1.1'
+            install 'Flask-Login==0.6.3'
+            install 'Flask-WTF>=1.2,<2'
+            install 'waitress>=3,<4'
+            install 'Flask-Limiter>=3.8,<5'
+            install 'SQLAlchemy>=2.0.16,<2.1'
+            install 'qrcode>=8,<9'
+        }
+    }
+}

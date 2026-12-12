@@ -1,0 +1,103 @@
+name: Build CampusOS universal desktop kits
+on:
+  push:
+    paths:
+      - 'app.py'
+      - 'portable_start.py'
+      - 'network_discovery.py'
+      - 'intelligence.py'
+      - 'vault.py'
+      - 'requirements-vault.txt'
+      - 'requirements-portable.txt'
+      - 'portable/**'
+      - 'templates/**'
+      - 'static/**'
+      - 'docs/UNIVERSAL.md'
+      - 'android/**'
+      - '.github/workflows/universal-portable.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: Linux-x64
+          - os: ubuntu-24.04-arm
+            platform: Linux-ARM64
+          - os: macos-15-intel
+            platform: macOS-Intel
+          - os: macos-15
+            platform: macOS-Apple-Silicon
+          - os: windows-11-arm
+            platform: Windows-ARM64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-portable.txt -r requirements-vault.txt "pyinstaller>=6.18,<7"
+      - name: Verify source runtime
+        run: python portable_start.py --self-test
+      - name: Build native executable
+        run: python -m PyInstaller --noconfirm --clean --onedir --name CampusOS --add-data "templates:templates" --add-data "static:static" --collect-all flask_limiter --collect-all limits --collect-all qrcode --collect-all zeroconf --collect-all cryptography --hidden-import sqlalchemy.dialects.sqlite.pysqlite --recursive-copy-metadata flask-limiter portable_start.py
+      - name: Verify frozen Unix application
+        if: runner.os != 'Windows'
+        run: python portable/smoke.py dist/CampusOS/CampusOS
+      - name: Verify frozen Windows application
+        if: runner.os == 'Windows'
+        run: python portable/smoke.py dist/CampusOS/CampusOS.exe
+      - name: Pack Unix archive
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp portable/Start-CampusOS.sh portable/Start-Local-Only.sh portable/Recovery-CampusOS.sh docs/UNIVERSAL.md docs/V2.md docs/V2.0.1.md dist/CampusOS/
+          chmod +x dist/CampusOS/*.sh
+          tar -czf "CampusOS-${{ matrix.platform }}.tar.gz" -C dist CampusOS
+          python -c "import hashlib,pathlib; p=pathlib.Path('CampusOS-${{ matrix.platform }}.tar.gz'); print(hashlib.sha256(p.read_bytes()).hexdigest(),p.name)" > SHA256SUMS.txt
+      - name: Pack Windows archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Copy-Item docs/UNIVERSAL.md,docs/V2.md,docs/V2.0.1.md dist/CampusOS/
+          Compress-Archive -Path dist/CampusOS -DestinationPath "CampusOS-${{ matrix.platform }}.zip"
+          (Get-FileHash "CampusOS-${{ matrix.platform }}.zip" -Algorithm SHA256).Hash | Set-Content SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CampusOS-${{ matrix.platform }}-Portable
+          path: |
+            CampusOS-${{ matrix.platform }}.*
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+  android-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: |
+          bash -n android/setup.sh android/start.sh
+          python -m pip install -r requirements-portable.txt
+          python portable_start.py --self-test
+      - name: Package Android source (not an APK)
+        run: |
+          mkdir -p android-kit/CampusOS
+          cp -r app.py portable_start.py network_discovery.py intelligence.py vault.py requirements-vault.txt requirements-portable.txt templates static android docs/UNIVERSAL.md docs/V2.md docs/V2.0.1.md android-kit/CampusOS/
+          tar -czf CampusOS-Android-Termux-Source.tar.gz -C android-kit CampusOS
+          sha256sum CampusOS-Android-Termux-Source.tar.gz > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CampusOS-Android-Termux-Source
+          path: |
+            CampusOS-Android-Termux-Source.tar.gz
+            SHA256SUMS.txt
+          retention-days: 30
+          if-no-files-found: error

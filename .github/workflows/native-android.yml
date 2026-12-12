@@ -1,0 +1,61 @@
+name: CampusOS native Android candidate
+on:
+  push:
+    paths:
+      - 'native-android/**'
+      - 'app.py'
+      - 'portable_start.py'
+      - 'intelligence.py'
+      - 'network_discovery.py'
+      - 'templates/**'
+      - 'static/**'
+      - '.github/workflows/native-android.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Prepare shared runtime
+        run: |
+          dest=native-android/app/src/main/python/campus_runtime
+          cp app.py portable_start.py network_discovery.py intelligence.py "$dest/"
+          cp -r templates static "$dest/"
+          python -m compileall -q "$dest"
+      - name: Test shared bridge on real host LAN interface
+        run: |
+          pip install -r requirements-portable.txt
+          python tests/android_bridge_smoke.py
+      - name: Build debug APK
+        env:
+          DISABLE_SQLALCHEMY_CEXT: '1'
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          gradle -p native-android :app:assembleDebug --no-daemon
+      - name: Verify APK metadata and signature
+        run: |
+          apk=$(find native-android/app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          test -n "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | head -20
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CampusOS-Android-Native-Host-Experimental
+          path: native-android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
