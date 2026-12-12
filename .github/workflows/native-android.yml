@@ -37,6 +37,10 @@ jobs:
           cp app.py portable_start.py network_discovery.py intelligence.py "$dest/"
           cp -r templates static "$dest/"
           python -m compileall -q "$dest"
+      - name: Test shared bridge on real host LAN interface
+        run: |
+          pip install -r requirements-portable.txt
+          python tests/android_bridge_smoke.py
       - name: Build debug APK
         env:
           DISABLE_SQLALCHEMY_CEXT: '1'
