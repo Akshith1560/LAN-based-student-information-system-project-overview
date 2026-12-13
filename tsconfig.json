@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "outFile": "assets/app.js",
+    "noEmitOnError": true
+  },
+  "files": ["app.ts"]
+}

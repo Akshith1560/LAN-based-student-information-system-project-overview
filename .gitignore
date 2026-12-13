@@ -1,0 +1,13 @@
+.venv/
+.env*
+__pycache__/
+*.pyc
+node_modules/
+staticfiles/
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+assets/app.js
+*.dump*
+*.key
+.mypy_cache/

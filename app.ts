@@ -1,0 +1,863 @@
+type RecordData = Record<string, unknown>;
+type Data = Record<string, string>;
+type Task = () => void | Promise<void>;
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  text = "",
+  cls = "",
+) {
+  const x = document.createElement(tag);
+  x.textContent = text;
+  x.className = cls;
+  return x;
+}
+function by<T extends HTMLElement = HTMLElement>(s: string) {
+  const x = document.querySelector<T>(s);
+  if (!x) throw Error("Missing page element");
+  return x;
+}
+const page = by("#page"),
+  nav = by("nav"),
+  notice = by("#notice"),
+  alertBox = by("#error"),
+  today = document.body.dataset.today || "",
+  csrf = by<HTMLInputElement>("[name=csrfmiddlewaretoken]").value;
+let me: Data = {},
+  dirty = false,
+  busy = false,
+  timeout: number;
+const drafts = new Set<HTMLFormElement>();
+const channel = new BroadcastChannel("sis");
+channel.onmessage = () => {
+  dirty = false;
+  drafts.clear();
+  page.replaceChildren();
+  nav.replaceChildren();
+  location.reload();
+};
+window.onpageshow = (e) => {
+  if (e.persisted) location.reload();
+};
+window.onoffline = () => {
+  notice.textContent = "Offline. Keep this tab open to preserve edits.";
+};
+window.ononline = () => {
+  notice.textContent = "Connection restored. Check before retrying.";
+};
+window.onbeforeunload = (e) => {
+  if (dirty) e.preventDefault();
+};
+function obj(x: unknown): RecordData {
+  if (!x || typeof x !== "object" || Array.isArray(x))
+    throw Error("Unexpected server response.");
+  return Object.fromEntries(Object.entries(x));
+}
+function flat(x: unknown): Data {
+  const o = obj(x);
+  return Object.fromEntries(
+    Object.entries(o)
+      .filter(([, v]) => typeof v !== "object" || v === null)
+      .map(([k, v]) => [k, String(v ?? "")]),
+  );
+}
+async function api(path: string, body?: RecordData): Promise<RecordData> {
+  const res = await fetch("/api/v1/" + path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-CSRFToken": csrf, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  }).catch(() => {
+    throw Error(
+      body
+        ? "Connection interrupted. Check the saved record before submitting again."
+        : "Connection interrupted. Reconnect and try again.",
+    );
+  });
+  if (res.status === 204) return {};
+  const data: unknown = await res.json();
+  if (!res.ok) {
+    if (res.status === 401 && path !== "login") {
+      dirty = false;
+      drafts.clear();
+      signIn();
+    }
+    const err = flat(obj(data).error);
+    throw Error(err.message + " · " + err.requestId);
+  }
+  clearTimeout(timeout);
+  timeout = window.setTimeout(() => {
+    dirty = false;
+    drafts.clear();
+    location.reload();
+  }, 900000);
+  return Array.isArray(data) ? { data } : obj(data);
+}
+async function run(fn: Task, discard = true) {
+  if (busy || (discard && dirty && !confirm("Discard unsaved edits?"))) return;
+  busy = true;
+  alertBox.textContent = "";
+  notice.textContent = "Working…";
+  page.inert = true;
+  document.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  try {
+    await fn();
+  } catch (e) {
+    alertBox.textContent =
+      e instanceof Error ? e.message : "Request failed. Try again.";
+    if (!dirty) alertBox.append(btn("Reload", () => location.reload(), true));
+    alertBox.focus();
+  } finally {
+    page.inert = false;
+    busy = false;
+    if (notice.textContent === "Working…") notice.textContent = "";
+    document.querySelectorAll("button").forEach((b) => (b.disabled = false));
+  }
+}
+function btn(label: string, fn: Task, secondary = false) {
+  const b = el("button", label, secondary ? "secondary" : "");
+  b.type = "button";
+  b.onclick = () => run(fn);
+  return b;
+}
+function showPage(title: string) {
+  dirty = false;
+  drafts.clear();
+  page.replaceChildren(
+    el("small", me.username ? me.username + " / " + me.role : "Staff access"),
+    el("h1", title),
+  );
+  document.title = title + " · Student System";
+  by("#content").focus();
+}
+function panel(title: string) {
+  const x = el("section");
+  x.append(el("h2", title));
+  page.append(x);
+  return x;
+}
+function row(parent: HTMLElement, title: string, sub = "") {
+  const x = el("div", "", "row"),
+    y = el("div");
+  y.append(el("strong", title), el("p", sub));
+  x.append(y);
+  parent.append(x);
+  return x;
+}
+function describeControls(container: HTMLElement, ids: string) {
+  for (const control of container.querySelectorAll(
+    "button, summary, select, input",
+  ))
+    control.setAttribute("aria-describedby", ids);
+}
+function rowAction(record: HTMLElement, id: string, label: string, task: Task) {
+  const identity = record.firstElementChild!;
+  identity.id = id;
+  const action = btn(label, task);
+  action.setAttribute("aria-describedby", identity.id);
+  record.append(action);
+}
+type Options = string[][];
+function field(
+  name: string,
+  label: string,
+  type: string | Options = "text",
+  value = "",
+  required = true,
+) {
+  const l = el("label", label),
+    i = typeof type === "string" ? el("input") : el("select");
+  if (i instanceof HTMLSelectElement && Array.isArray(type)) {
+    i.add(new Option("Select…", ""));
+    for (const [v, t] of type) i.add(new Option(t, v));
+  }
+  if (i instanceof HTMLInputElement && typeof type === "string") {
+    i.type = type;
+    if (type === "number") {
+      i.min = "0";
+      i.step = "0.01";
+    }
+    if (type === "password")
+      i.autocomplete =
+        name === "temporaryPassword" || name === "new"
+          ? "new-password"
+          : "current-password";
+  }
+  i.setAttribute("aria-label", label);
+  i.name = name;
+  i.value = value;
+  i.required = required;
+  l.append(i);
+  return l;
+}
+function form(
+  parent: HTMLElement,
+  label: string,
+  inputs: HTMLElement[],
+  save: (d: Data) => Promise<void>,
+) {
+  const f = el("form");
+  f.append(...inputs, el("button", label));
+  f.oninput = () => {
+    dirty = true;
+    drafts.add(f);
+  };
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(
+      Array.from(new FormData(f), ([k, v]) => [k, String(v)]),
+    );
+    run(
+      () => save(data),
+      Array.from(drafts).some((form) => form !== f),
+    );
+  };
+  parent.append(f);
+  return f;
+}
+function edit(parent: HTMLElement, label: string) {
+  const x = el("details");
+  x.append(el("summary", label));
+  parent.append(x);
+  return x;
+}
+function done() {
+  dirty = false;
+  drafts.clear();
+  notice.textContent = "Saved.";
+}
+async function leave() {
+  await api("logout", {});
+  dirty = false;
+  drafts.clear();
+  channel.postMessage("logout");
+  location.reload();
+}
+function signIn() {
+  nav.replaceChildren();
+  me = {};
+  page.replaceChildren();
+  const shell = el("section", "", "login"),
+    art = el("div", "", "art"),
+    box = el("div");
+  art.append(
+    el("small", "SCHOOL NETWORK   /   STAFF"),
+    el("h1", "Your school, in one place."),
+    el("p", "Student records, attendance and results on your local network."),
+  );
+  box.append(el("h2", "Staff sign in"));
+  form(
+    box,
+    "Sign in",
+    [field("username", "Username"), field("password", "Password", "password")],
+    async (d) => {
+      await api("login", d);
+      channel.postMessage("login");
+      dirty = false;
+      drafts.clear();
+      location.reload();
+    },
+  );
+  shell.append(art, box);
+  page.append(shell);
+}
+function password() {
+  showPage("Change password");
+  form(
+    panel("Use at least 12 characters"),
+    "Change and sign out",
+    [
+      field("current", "Current password", "password"),
+      field("new", "New password", "password"),
+    ],
+    async (d) => {
+      await api("password", d);
+      dirty = false;
+      drafts.clear();
+      channel.postMessage("logout");
+      location.reload();
+    },
+  );
+}
+const roles = ["teacher", "registrar", "admin"].map((s) => [s, s]);
+async function readPage(path: string, after: string) {
+  const response = await api(
+    path +
+      (path.includes("?") ? "&" : "?") +
+      "after=" +
+      encodeURIComponent(after),
+  );
+  if (!Array.isArray(response.data))
+    throw Error("Unexpected list. Reload and try again.");
+  return {
+    info: flat(response),
+    rows: response.data.map(flat),
+    next: flat(response.pagination).nextCursor,
+  };
+}
+type ChoicePage = Pick<Awaited<ReturnType<typeof readPage>>, "rows" | "next">;
+function choices(
+  name: string,
+  label: string,
+  path: string,
+  plural: string,
+  initial: ChoicePage,
+  option: (item: Data) => [string, string],
+  selected?: [string, string],
+) {
+  const box = el("div", "", "choices");
+  const control = field(name, label, []);
+  const node = control.querySelector("select");
+  if (!node) throw Error("Missing list control.");
+  const select = node;
+  const controls = el("div");
+  box.append(control, controls);
+  function draw(result: ChoicePage, after: string, first = false) {
+    const current = select.selectedOptions.item(0);
+    const keep = first
+      ? selected
+      : current?.value
+        ? [current.value, current.text]
+        : undefined;
+    const pairs = result.rows.map(option);
+    select.replaceChildren(new Option("Select…", ""));
+    if (keep && !pairs.some(([value]) => value === keep[0]))
+      select.add(new Option(keep[1], keep[0]));
+    for (const [value, text] of pairs) select.add(new Option(text, value));
+    select.value = keep?.[0] ?? "";
+    controls.replaceChildren();
+    function link(text: string, cursor: string) {
+      const button = el("button", text + " " + plural, "secondary");
+      button.type = "button";
+      const context = select.getAttribute("aria-describedby");
+      if (context) button.setAttribute("aria-describedby", context);
+      button.onclick = () =>
+        run(async () => {
+          const data = await readPage(path, cursor);
+          draw(data, cursor);
+          requestAnimationFrame(() => select.focus());
+        }, false);
+      controls.append(button);
+    }
+    if (after) link("First", "");
+    if (result.next) link("Next", result.next);
+  }
+  draw(initial, "", true);
+  return box;
+}
+function pager(
+  after: string,
+  next: string | undefined,
+  load: (cursor: string) => Promise<void>,
+) {
+  if (after) page.append(btn("First page", () => load(""), true));
+  if (next) page.append(btn("Next page", () => load(next)));
+}
+async function staff(after = "") {
+  const { rows: accounts, next } = await readPage("staff", after);
+  showPage("Staff accounts");
+  form(
+    panel("Add staff"),
+    "Create account",
+    [
+      field("username", "Username"),
+      field("role", "Role", roles),
+      field(
+        "temporaryPassword",
+        "Temporary password · 12+ characters",
+        "password",
+      ),
+    ],
+    async (d) => {
+      await api("staff", d);
+      done();
+      await staff();
+    },
+  );
+  const p = panel("Directory");
+  for (const a of accounts) {
+    const x = row(
+      p,
+      a.username!,
+      a.role +
+        (a.active === "false"
+          ? " · Suspended"
+          : a.must_change === "true"
+            ? " · Password change required"
+            : ""),
+    );
+    if (a.id === me.id) continue;
+    const manage = edit(x, "Manage " + a.username);
+    async function update(d: RecordData) {
+      await api("staff/" + a.id, { version: a.version, ...d });
+      done();
+      await staff();
+    }
+    form(manage, "Change role", [field("role", "Role", roles, a.role)], update);
+    form(
+      manage,
+      "Reset and activate",
+      [field("temporaryPassword", "Temporary password", "password")],
+      update,
+    );
+    if (a.active === "true")
+      manage.append(
+        btn(
+          "Suspend",
+          async () => {
+            if (confirm("Suspend " + a.username + "?"))
+              await update({ suspend: true });
+          },
+          true,
+        ),
+      );
+  }
+  pager(after, next, staff);
+}
+async function audit(after = "") {
+  const result = await api("audit?after=" + encodeURIComponent(after));
+  const events = Array.isArray(result.data) ? result.data.map(flat) : [];
+  showPage("Activity log");
+  const section = panel("Latest actions");
+  for (const e of events)
+    row(
+      section,
+      e.action + " · " + e.entity + " " + e.target,
+      "Staff " +
+        (e.actor_id || "—") +
+        " · " +
+        e.occurred +
+        " " +
+        e.reason +
+        " · " +
+        e.request_id,
+    );
+  const next = flat(result.pagination).nextCursor;
+  if (next) page.append(btn("Older events", () => audit(next)));
+}
+async function students(archived = false, search: Data = {}, after = "") {
+  const result = await api("students/search", {
+    after,
+    ...search,
+    archived: String(archived),
+  });
+  const results = Array.isArray(result.data) ? result.data.map(flat) : [];
+  showPage(archived ? "Archived students" : "Students");
+  if (!archived)
+    form(
+      panel("New student"),
+      "Register student",
+      [field("name", "Full name"), field("admission", "Admission number")],
+      async (d) => {
+        const s = flat(await api("students", d));
+        done();
+        await detail(s.id!);
+      },
+    );
+  const p = panel("Directory");
+  form(
+    p,
+    "Search",
+    [
+      field("namePrefix", "Name starts with", "text", search.namePrefix, false),
+      field("admission", "Admission number", "text", search.admission, false),
+    ],
+    (d) => students(archived, d),
+  );
+  p.append(
+    btn("Reset filters", () => students(archived), true),
+    btn(
+      archived ? "Active students" : "Archive",
+      () => students(!archived),
+      true,
+    ),
+  );
+  if (!results.length) {
+    const filtered = search.namePrefix || search.admission;
+    p.append(
+      el(
+        "p",
+        filtered
+          ? "No students match this view."
+          : archived
+            ? "No archived students."
+            : "No students yet. Register the first student above.",
+      ),
+    );
+  }
+  for (const s of results) {
+    const record = row(p, s.name!, "Admission " + s.admission);
+    rowAction(record, "student-" + s.id, "Open record", () => detail(s.id!));
+  }
+  const next = flat(result.pagination).nextCursor;
+  if (next)
+    p.append(btn("Next students", () => students(archived, search, next)));
+}
+async function detail(id: string, after = "") {
+  const path = "students/" + id,
+    { info: s, rows: history, next } = await readPage(path, after),
+    groups = s.archived === "false" ? await readPage("classes", "") : null;
+  showPage(s.name!);
+  const p = panel("Admission " + s.admission);
+  form(
+    p,
+    "Save name",
+    [field("name", "Full name", "text", s.name)],
+    async (d) => {
+      await api(path, { ...d, version: s.version });
+      done();
+      await detail(id);
+    },
+  );
+  p.append(
+    btn(
+      s.archived === "true" ? "Restore student" : "Archive student",
+      async () => {
+        if (confirm("Change archive status?")) {
+          await api(path, {
+            archived: s.archived !== "true",
+            version: s.version,
+          });
+          done();
+          await students();
+        }
+      },
+      true,
+    ),
+  );
+  if (groups?.rows.length) {
+    const prior = history
+      .filter((e) => e.closed === "false")
+      .map((e) => [e.id!, e.label + " · " + e.starts + " – " + e.ends]);
+    const enrollmentPanel = panel("Enroll or transfer");
+    if (after || next)
+      enrollmentPanel.append(
+        el(
+          "p",
+          "Transfer choices use open classes on this history page. Choose the history page before entering dates.",
+        ),
+      );
+    form(
+      enrollmentPanel,
+      "Enroll",
+      [
+        choices("group", "Class", "classes", "classes", groups, (g) => [
+          g.id!,
+          g.label + " · " + g.starts + " – " + g.ends,
+        ]),
+        field("starts", "Start", "date", today),
+        field("ends", "End", "date"),
+        field("previous", "Transfer from (optional)", prior, "", false),
+      ],
+      async (d) => {
+        const old = history.find((x) => x.id === d.previous);
+        await api("classes/" + d.group + "/enrollments", {
+          student: id,
+          starts: d.starts,
+          ends: d.ends,
+          prior: old ? { id: old.id, version: old.version } : undefined,
+        });
+        done();
+        await detail(id);
+      },
+    );
+  }
+  const h = panel("Enrollment history");
+  if (!history.length)
+    h.append(el("p", "No enrollments yet. Create a class before enrolling."));
+  for (const e of history) {
+    const x = row(h, e.label!, e.starts + " – " + e.ends);
+    const periodId = "period-" + e.id;
+    rowAction(x, periodId, "View report", () => report(id, e.id!));
+    if (e.closed === "false" && s.archived === "false") {
+      const editor = edit(x, "End enrollment");
+      form(
+        editor,
+        "Save end date",
+        [field("ends", "Last day", "date", e.ends)],
+        async (d) => {
+          await api("enrollments/" + e.id, { ...d, version: e.version });
+          done();
+          await detail(id);
+        },
+      );
+      describeControls(editor, periodId);
+    }
+  }
+  pager(after, next, (cursor) => detail(id, cursor));
+}
+async function report(id: string, enrollment: string, after = "") {
+  const path =
+      "students/" +
+      id +
+      "/report?enrollment=" +
+      enrollment +
+      "&after=" +
+      encodeURIComponent(after),
+    r = await api(path),
+    s = flat(r.student),
+    e = flat(r.period),
+    counts = flat(r.counts);
+  const items = Array.isArray(r.data) ? r.data.map(flat) : [];
+  showPage("Student report");
+  row(
+    panel(e.label!),
+    s.name!,
+    s.admission + " · " + e.starts + " – " + e.ends,
+  );
+  const a = panel("Recorded attendance");
+  for (const k of statuses) row(a, k[0]!, counts[k[0]!] || "0");
+  const p = panel("Assessments");
+  for (const x of items)
+    row(
+      p,
+      x.title + " · " + x.day,
+      (x.points || "Ungraded") + " / " + x.maximum,
+    );
+  if (!items.length) p.append(el("p", "No assessments."));
+  const next = flat(r.pagination).nextCursor;
+  if (next) p.append(btn("Next results", () => report(id, enrollment, next)));
+  if (after) p.append(btn("First results", () => report(id, enrollment)));
+  page.append(
+    btn("Print report", () => window.print()),
+    btn("Student record", () => detail(id), true),
+  );
+}
+async function classesPage(closed = false, after = "") {
+  const reg = me.role === "registrar",
+    { rows: groups, next } = await readPage("classes?closed=" + closed, after),
+    teachers = reg && !closed ? await readPage("teachers", "") : null;
+  const teacherChoice = (g?: Data) =>
+    choices(
+      "teacher",
+      "Teacher",
+      "teachers",
+      "teachers",
+      teachers ?? { rows: [], next: undefined },
+      (t) => [t.id!, t.username!],
+      g ? [g.teacher_id!, g.teacher!] : undefined,
+    );
+  showPage(closed ? "Closed classes" : "Classes");
+  if (reg && !closed) {
+    const p = panel("New class");
+    if (!teachers?.rows.length)
+      p.append(el("p", "Ask an administrator to add a teacher first."));
+    else
+      form(
+        p,
+        "Create class",
+        [
+          field("label", "Class name"),
+          teacherChoice(),
+          field("starts", "Start", "date", today),
+          field("ends", "End", "date"),
+        ],
+        async (d) => {
+          await api("classes", d);
+          done();
+          await classesPage();
+        },
+      );
+  }
+  page.append(
+    btn(
+      closed ? "Open classes" : "Closed classes",
+      () => classesPage(!closed),
+      true,
+    ),
+  );
+  if (!groups.length) page.append(el("p", "No classes in this view."));
+  const grid = el("div", "", "grid");
+  page.append(grid);
+  for (const g of groups) {
+    const card = el("article");
+    grid.append(card);
+    const name = el("h2", g.label);
+    const term = el("p", g.teacher + " · " + g.starts + " – " + g.ends);
+    name.id = "class-name-" + g.id;
+    term.id = "class-term-" + g.id;
+    card.append(
+      name,
+      term,
+      btn(reg ? "Roster" : "Attendance", () => register(g)),
+    );
+    if (!reg) card.append(btn("Assessments", () => assessments(g), true));
+    if (reg && !closed) {
+      const p = edit(card, "Manage class");
+      async function update(d: RecordData) {
+        await api("classes/" + g.id, { ...d, version: g.version });
+        done();
+        await classesPage();
+      }
+      form(p, "Reassign", [teacherChoice(g)], update);
+      if (g.ends! < today)
+        p.append(
+          btn("Close class", async () => {
+            if (confirm("Permanently close this class?"))
+              await update({ close: true });
+          }),
+        );
+    }
+    describeControls(card, name.id + " " + term.id);
+  }
+  pager(after, next, (cursor) => classesPage(closed, cursor));
+}
+async function assessments(g: Data, after = "") {
+  const path = "classes/" + g.id + "/assessments",
+    { rows: items, next } = await readPage(path, after);
+  showPage(g.label + " · Assessments");
+  if (g.closed === "false")
+    form(
+      panel("New assessment"),
+      "Add assessment",
+      [
+        field("title", "Title"),
+        field("day", "Date", "date", today),
+        field("maximum", "Maximum", "number", "100"),
+      ],
+      async (d) => {
+        await api(path, d);
+        done();
+        await assessments(g);
+      },
+    );
+  const p = panel("Gradebook");
+  if (!items.length) p.append(el("p", "No assessments yet."));
+  for (const t of items)
+    rowAction(
+      row(p, t.title!, t.day + " · " + t.maximum + " points"),
+      "assessment-" + t.id,
+      "Scores",
+      () => register(g, t),
+    );
+  pager(after, next, (cursor) => assessments(g, cursor));
+}
+const statuses = ["present", "absent", "late", "excused"].map((s) => [s, s]);
+async function register(
+  g: Data,
+  test?: Data,
+  date = today < g.starts! ? g.starts! : today > g.ends! ? g.ends! : today,
+  after = "",
+) {
+  const reg = me.role === "registrar",
+    readonly = reg || g.closed === "true";
+  const path = test
+    ? "assessments/" + test.id + "/scores"
+    : "classes/" + g.id + (reg ? "/roster" : "/attendance");
+  const response = await api(
+    path +
+      "?" +
+      (test ? "" : "day=" + date + "&") +
+      "after=" +
+      encodeURIComponent(after),
+  );
+  const roster = Array.isArray(response.data) ? response.data.map(flat) : [];
+  showPage(
+    g.label + " · " + (test ? test.title : reg ? "Roster" : "Attendance"),
+  );
+  if (!test)
+    form(
+      panel("Class day"),
+      "Show date",
+      [field("day", "Date", "date", date)],
+      (d) => register(g, undefined, d.day),
+    );
+  const p = panel(test ? "Scores out of " + test.maximum : "Students");
+  if (!roster.length) p.append(el("p", "No students enrolled on this date."));
+  const key = test ? "points" : "status";
+  const inputs = roster.map((s) => {
+    const x = el("div", "", "row");
+    const identity = el("div", s.name + " · ");
+    const admission = el("span", "Admission " + s.admission);
+    admission.id = "admission-" + s.enrollment;
+    identity.append(admission);
+    x.append(identity);
+    if (readonly) x.append(el("strong", s[key] || "Unrecorded"));
+    else {
+      const label = field(
+        s.enrollment!,
+        s.name + " · " + key,
+        test ? "number" : statuses,
+        s[key],
+        false,
+      );
+      const input = label.querySelector("input,select");
+      if (!input) throw Error("Missing roster control.");
+      input.setAttribute("aria-describedby", admission.id);
+      x.append(label);
+    }
+    return x;
+  });
+  if (readonly) p.append(...inputs);
+  else if (roster.length) {
+    const f = form(
+      p,
+      "Save changes",
+      [
+        ...inputs,
+        field(
+          "reason",
+          "Reason for corrections",
+          [
+            ["correction", "Entry correction"],
+            ["review", "Review"],
+            ["excused", "Excused"],
+          ],
+          "",
+          false,
+        ),
+      ],
+      async (d) => {
+        const rows = roster
+          .filter((s) => d[s.enrollment!] !== s[key])
+          .map((s) => ({
+            enrollment: s.enrollment,
+            version: s.version,
+            [key]: d[s.enrollment!],
+            reason: d.reason,
+          }));
+        if (!rows.length) {
+          notice.textContent = "No changes.";
+          return;
+        }
+        await api(path, { day: test ? undefined : date, rows });
+        done();
+        await register(g, test, date, after);
+      },
+    );
+    f.className = "register";
+  }
+  const next = flat(response.pagination).nextCursor;
+  if (next) page.append(btn("Next page", () => register(g, test, date, next)));
+  if (after) page.append(btn("First page", () => register(g, test, date)));
+}
+async function start() {
+  if (document.body.dataset.session !== "yes") {
+    signIn();
+    return;
+  }
+  try {
+    me = flat(await api("me"));
+  } catch (e) {
+    if (!document.querySelector(".login")) throw e;
+    return;
+  }
+  if (me.must_change === "true") {
+    nav.append(btn("Sign out", leave));
+    password();
+    return;
+  }
+  let home: Task = () => classesPage();
+  if (me.role === "admin") {
+    nav.append(btn("Staff", staff), btn("Activity log", audit));
+    home = staff;
+  } else {
+    if (me.role === "registrar") {
+      nav.append(btn("Students", () => students()));
+      home = () => students();
+    }
+    nav.append(btn("Classes", () => classesPage()));
+  }
+  nav.append(btn("Password", password), btn("Sign out", leave));
+  await home();
+}
+run(start);

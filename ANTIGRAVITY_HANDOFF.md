@@ -1,0 +1,58 @@
+# LAN Student System Design · Antigravity handoff
+
+Prepared 13 December 2026 UTC for Akshith1560/LAN-based-student-information-system-project-overview. Start here. The source archive contains the working project. The original Git base is 2e288600aa50997dc208dbd4badd41d955488031. Only README.md was tracked there. Use the M6 revision or a later revision containing this file. Physical installation is still pending.
+
+## Resume without losing work
+
+1. Use a remote Linux cloud workspace with Docker. Do not install or run this project on the owner's laptop. Keep development synthetic and preserve the README. Avoid live records and external data services.
+2. Prefer a fresh clone of the GitHub repository containing this handoff. Open its root in Antigravity and skip the patch if app.ts and ops/m6.sh are already present. For offline recovery, choose one alternative. Extract the supplied source ZIP into an empty cloud folder and open that folder in Antigravity, or use the patch in a clean checkout of the exact base. For the latter, confirm git status is clean and git rev-parse HEAD matches the base above. Run the following from that checkout with the patch in the parent directory.
+
+```bash
+git apply --check ../LAN-Student-System-M6.patch
+git apply --index ../LAN-Student-System-M6.patch
+git diff --cached --stat
+```
+
+3. Read AGENTS.md, CLOUD_DEVELOPMENT.md, docs/ARCHITECTURE_RECONCILIATION.md and docs/PROJECT_LEDGER.md. Treat old checkpoints as dated history. Use docs/API.md for implemented routes and docs/BLUEPRINT.md for the proposed design. The architecture reconciliation explains differences.
+4. Confirm the remote machine has Docker with PostgreSQL 16 and Caddy image access, Bash, Python 3.12, uv, Node 24, npm, Chromium, pdftotext, GnuPG, OpenSSL, curl, flock and systemd-analyze. Tool and image downloads need network during setup. Source files exclude credentials, databases, dependency folders, compiled assets and Git metadata. Start from the project root in one Bash session.
+
+```bash
+set -euo pipefail
+bash ops/dev.sh
+source .env
+source .venv/bin/activate
+bash ops/m6.sh 2>&1 | tee ../m6-recheck.log
+```
+
+The first setup creates a dedicated development container, a volume and private .env, installs locked dependencies, compiles TypeScript, migrates and collects static files. Keep the file and volume together for subsequent starts. Do not upload .env. The test suite uses a separate PostgreSQL test database. Avoid concurrent runs against the same database. The HTTPS test needs loopback ports 9100 and 9443 free. A corrupt-archive rejection is intentional. Check the final exit status and success line.
+
+For an interactive synthetic demo after verification, run python manage.py bootstrap once in an empty development database. Enter a private administrator password when prompted. Launch from the same cloud shell with the command below. Use the cloud's private preview for port 9100. Do not expose development mode to a school network.
+
+```bash
+gunicorn --no-control-socket --bind 127.0.0.1:9100 --workers 2 sis.wsgi:application
+```
+
+## What changed and when
+
+|UTC date or interval|Work and method|
+|---|---|
+|12 Dec 2026, earlier ledger|Built the staff application and cloud environment in the existing checkout. Local identities, students, classes, enrollments, attendance, scores, reports and auditing use a Django API, PostgreSQL transactions and a TypeScript client. Added encrypted recovery tooling. See the early M6 ledger entries for the initial evidence.|
+|13 Dec, earlier follow-ups|Added paging and retry checks, keyboard and duplicate-name support, 320–1440px layouts, native zoom, accessible controls for repeated records and terms, transfer date guidance and recorded-result preservation. Prior test count reached 62.|
+|13 Dec, 15:02–15:04|Compared FR-06 with the code. Extended test_system.py to create the class, student and enrollment in the browser, save attendance and scores, read the report in a second context and verify the score after re-login. ops/drill.sh now compares eight model counts before restored login changes the audit history and times report reconciliation.|
+|13 Dec, 15:04–15:06|Added the 20-teacher write workload, student-search timing samples, PDF text checks, ops_snapshot command and recovery tests. The initial workload expected an object but the batch API returns a list. Corrected the benchmark. Login reloads the document, so the browser timing sample measures search on the authenticated page.|
+|13 Dec, from 15:06|Combined checks in ops/m6.sh. Documented architecture differences and remaining host obligations. Recorded the combined execution in M6-verification.log in the separate cloud delivery bundle.|
+
+## Where to work next
+
+- UI and keyboard flows live in app.ts, assets/site.css and templates/index.html. After edits run npx tsc and python manage.py collectstatic --noinput. Re-run the relevant Playwright test before the full suite.
+- Django routing and transactions live in sis/views.py, sis/identity.py and sis/school.py. Database definitions are in sis/models.py and sis/migrations. For date conflicts, inspect shorten and enroll together. Keep prior enrollment and result rows intact.
+- Re-run pytest -q test_system.py::test_two_browsers_without_external_requests for the offline-origin journey, pytest -q test_recovery.py for failure handling, bash ops/drill.sh for isolated recovery and pytest -s -q benchmark.py for laboratory targets.
+- For operational acceptance, use docs/OPERATIONS.md. Review the privileged backup operator design with the school. Production is still pending. Confirm a dedicated encrypted volume, separate key custody, timer execution and recovery on isolated hardware. Verify the client journey on two real laptops without WAN, physical printing, screen-reader speech, local certificate trust, uptime and recovery targets. Record each result separately. Do not deploy or publish without instruction.
+
+## Final cloud evidence · 15:06:32–15:08:31 UTC
+
+[VERIFIED-EXECUTION] bash ops/m6.sh exited 0. Python 3.12.14, Django 5.2.20, Node 24.22.3, Chromium 156, PostgreSQL 16. All 63 ordinary tests and three separate benchmark tests passed. Read p95 was 39.40 ms. Class-save p95 was 92.66 ms for 50 rows. The final database count was 200,000 attendance records plus 5,000 attendance audit events. Valid restore through reconciliation took one second for a tiny separate synthetic fixture. The timer calendar resolved to 01:00 UTC daily. No system service was enabled.
+
+[INSPECTED-ONLY] The GitHub README remains unchanged. The deployed design would use a TypeScript-driven shell instead of the proposed server-rendered forms. The backup operator has wider access than the planned read-only role. Deployment checks emit Django W005 and W021 for subdomain HSTS and preload, deliberately disabled for this private-host design. See docs/ARCHITECTURE_RECONCILIATION.md before changing scope.
+
+[NOT RUN / BLOCKED] Production release, live school network, production recovery and manual accessibility remain open. M6-verification.log covers the functional run only. It does not represent a fresh independent security assessment or a hosted CI run.

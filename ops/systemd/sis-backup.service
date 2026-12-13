@@ -1,0 +1,14 @@
+[Unit]
+Description=Encrypted school database backup
+Requires=docker.service
+After=docker.service
+RequiresMountsFor=/mnt/sis-backup
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/sis
+EnvironmentFile=/etc/sis/backup.env
+ExecStartPre=/usr/bin/mountpoint -q /mnt/sis-backup
+ExecStart=/usr/bin/env BACKUP_DIR=/mnt/sis-backup /usr/bin/bash /opt/sis/ops/backup.sh
+UMask=0077
+TimeoutStartSec=1h
