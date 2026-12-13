@@ -30,4 +30,7 @@ jobs:
       - run: |
           export SIS_SECRET="$(openssl rand -hex 40)"
           bash ops/check.sh
+      - name: Verify isolated backup and restore
+        run: |
+          source .venv/bin/activate
           bash ops/drill.sh
