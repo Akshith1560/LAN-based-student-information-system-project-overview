@@ -217,3 +217,113 @@ def test_browser_timing(live_server):
             assert metrics["feedback"] <= 100 and metrics["longestEvent"] <= 200
             page.close()
         browser.close()
+        
+
+@pytest.mark.django_db(transaction=True)
+def test_mixed_read_write_target(live_server):
+    """20 sessions run concurrent reads and 50-row class saves at 10 req/s."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from sis.models import Attendance, Enrollment, Group
+
+    today = timezone.localdate()
+    first = today - timedelta(days=9)
+    password = secrets.token_urlsafe(20)
+    encoded = make_password(password)
+    students = Student.objects.bulk_create(
+        [Student(admission=f"M{i}", name=f"Mixed {i:04d}") for i in range(1000)]
+    )
+    registrars = []
+    for i in range(10):
+        staff = Staff.objects.create(
+            username=f"mreg{i}", password=encoded, role="registrar"
+        )
+        c = Client()
+        assert (
+            c.post(
+                "/api/v1/login",
+                {"username": staff.username, "password": password},
+                content_type="application/json",
+            ).status_code
+            == 200
+        )
+        registrars.append(c.cookies["sis"].value)
+
+    writes = []
+    for i in range(10):
+        teacher = Staff.objects.create(
+            username=f"mteach{i}", password=encoded, role="teacher"
+        )
+        group = Group.objects.create(
+            label=f"Mixed {i}", teacher=teacher, starts=first, ends=today
+        )
+        members = Enrollment.objects.bulk_create(
+            [
+                Enrollment(student=s, group=group, starts=first, ends=today)
+                for s in students[i * 50 : (i + 1) * 50]
+            ]
+        )
+        c = Client()
+        assert (
+            c.post(
+                "/api/v1/login",
+                {"username": teacher.username, "password": password},
+                content_type="application/json",
+            ).status_code
+            == 200
+        )
+        rows = [
+            {"enrollment": str(e.pk), "status": "present", "version": "0"}
+            for e in members
+        ]
+        headers = {
+            "Content-Type": "application/json",
+            "Cookie": c.cookies.output(header="", sep=";", attrs=[]).strip(),
+            "X-CSRFToken": c.cookies["csrftoken"].value,
+        }
+        url = f"{live_server.url}/api/v1/classes/{group.pk}/attendance"
+        writes.append((url, rows, headers))
+
+    def run_op(i):
+        if i % 2 == 0:
+            idx = (i // 2) % 10
+            req = Request(
+                live_server.url + "/api/v1/students",
+                headers={"Cookie": "sis=" + registrars[idx]},
+            )
+            before = time.perf_counter()
+            with urlopen(req, timeout=5) as response:
+                data = json.load(response)
+                assert response.status == 200 and len(data["data"]) == 50
+            return ("read", (time.perf_counter() - before) * 1000)
+        idx = i // 2
+        url, rows, headers = writes[idx % 10]
+        day = today - timedelta(days=4 - idx // 10)
+        body = json.dumps({"day": str(day), "rows": rows}).encode()
+        req = Request(url, data=body, headers=headers)
+        before = time.perf_counter()
+        with urlopen(req, timeout=8) as response:
+            saved = json.load(response)
+            assert response.status == 200 and len(saved) == 50
+        return ("write", (time.perf_counter() - before) * 1000)
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        tasks = []
+        start = time.perf_counter()
+        for i in range(100):
+            time.sleep(max(0, start + i / 10 - time.perf_counter()))
+            tasks.append(pool.submit(run_op, i))
+        results = [task.result() for task in tasks]
+
+    read_times = [ms for kind, ms in results if kind == "read"]
+    write_times = [ms for kind, ms in results if kind == "write"]
+    read_p95 = quantiles(read_times, n=100, method="inclusive")[94]
+    write_p95 = quantiles(write_times, n=100, method="inclusive")[94]
+    print(
+        f"Mixed load (50 reads, 50 50-row saves at 10/s): "
+        f"read_p95={read_p95:.2f} ms, write_p95={write_p95:.2f} ms"
+    )
+    assert Attendance.objects.count() == 2500
+    assert read_p95 <= 300 and write_p95 <= 1000
