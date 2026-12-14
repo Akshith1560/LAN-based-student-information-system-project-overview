@@ -1213,8 +1213,7 @@ def test_remote_revocation_and_temporary_expiry(live_server, school):
 
 @pytest.mark.django_db
 def test_timezone_dst_and_leap_day_boundaries(school, monkeypatch):
-    from datetime import datetime
-    from datetime import timezone as dt_timezone
+    from datetime import UTC, datetime
 
     from django.test import override_settings
 
@@ -1225,7 +1224,7 @@ def test_timezone_dst_and_leap_day_boundaries(school, monkeypatch):
             monkeypatch.setattr(
                 timezone,
                 "now",
-                lambda: datetime(2024, 3, 1, 3, 0, tzinfo=dt_timezone.utc),
+                lambda: datetime(2024, 3, 1, 3, 0, tzinfo=UTC),
             )
             home = school.registrar.get("/")
             assert home.status_code == 200
@@ -1282,13 +1281,13 @@ def test_timezone_dst_and_leap_day_boundaries(school, monkeypatch):
             monkeypatch.setattr(
                 timezone,
                 "now",
-                lambda: datetime(2026, 3, 8, 4, 30, tzinfo=dt_timezone.utc),
+                lambda: datetime(2026, 3, 8, 4, 30, tzinfo=UTC),
             )
             assert timezone.localdate().isoformat() == "2026-03-07"
             monkeypatch.setattr(
                 timezone,
                 "now",
-                lambda: datetime(2026, 3, 8, 7, 30, tzinfo=dt_timezone.utc),
+                lambda: datetime(2026, 3, 8, 7, 30, tzinfo=UTC),
             )
             assert timezone.localdate().isoformat() == "2026-03-08"
         finally:
