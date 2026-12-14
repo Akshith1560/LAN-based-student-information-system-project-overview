@@ -1188,7 +1188,17 @@ def test_remote_revocation_and_temporary_expiry(live_server, school):
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
-        page = browser.new_page(viewport={"width": 375, "height": 812})
+        admin_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+        admin_page = admin_ctx.new_page()
+        admin_page.set_default_timeout(6000)
+        admin_page.goto(live_server.url)
+        admin_page.get_by_label("Username").fill("admin")
+        admin_page.get_by_label("Password", exact=True).fill(school.pw)
+        admin_page.get_by_role("button", name="Sign in", exact=True).click()
+        expect(admin_page.locator("h1")).to_have_text("Staff accounts")
+
+        teacher_ctx = browser.new_context(viewport={"width": 375, "height": 812})
+        page = teacher_ctx.new_page()
         page.set_default_timeout(6000)
         page.goto(live_server.url)
         page.get_by_label("Username").fill("teacher")
@@ -1196,14 +1206,13 @@ def test_remote_revocation_and_temporary_expiry(live_server, school):
         page.get_by_role("button", name="Sign in", exact=True).click()
         page.get_by_role("button", name="Attendance", exact=True).click()
         page.get_by_label("Demo student · status").select_option("present")
-        assert (
-            send(
-                school.admin,
-                f"staff/{school.actors['teacher'].pk}",
-                {"version": "1", "suspend": True},
-            ).status_code
-            == 200
-        )
+
+        admin_page.get_by_text("Manage teacher", exact=True).click()
+        admin_page.once("dialog", lambda dialog: dialog.accept())
+        details = admin_page.locator("details").filter(has_text="Manage teacher")
+        details.get_by_role("button", name="Suspend", exact=True).click()
+        expect(admin_page.locator("#notice")).to_have_text("Saved.")
+
         page.get_by_role("button", name="Save changes", exact=True).click()
         expect(page.get_by_text("Staff sign in")).to_be_visible()
         expect(page.locator("#error")).to_contain_text("Sign in again.")
