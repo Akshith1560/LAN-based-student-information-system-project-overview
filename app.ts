@@ -585,14 +585,18 @@ async function detail(id: string, after = "") {
   }
   pager(after, next, (cursor) => detail(id, cursor));
 }
-async function report(id: string, enrollment: string, after = "") {
+async function report(
+  id: string,
+  enrollment: string,
+  after = "",
+  printing = false,
+) {
   const path =
       "students/" +
       id +
       "/report?enrollment=" +
       enrollment +
-      "&after=" +
-      encodeURIComponent(after),
+      (printing ? "&print=1" : "&after=" + encodeURIComponent(after)),
     r = await api(path),
     s = flat(r.student),
     e = flat(r.period),
@@ -615,10 +619,18 @@ async function report(id: string, enrollment: string, after = "") {
     );
   if (!items.length) p.append(el("p", "No assessments."));
   const next = flat(r.pagination).nextCursor;
+  if (next || after) {
+    p.prepend(
+      el("p", "Partial results. Use Print report to include all assessments."),
+    );
+  }
   if (next) p.append(btn("Next results", () => report(id, enrollment, next)));
   if (after) p.append(btn("First results", () => report(id, enrollment)));
   page.append(
-    btn("Print report", () => window.print()),
+    btn("Print report", async () => {
+      if (next || after) await report(id, enrollment, "", true);
+      window.print();
+    }),
     btn("Student record", () => detail(id), true),
   );
 }

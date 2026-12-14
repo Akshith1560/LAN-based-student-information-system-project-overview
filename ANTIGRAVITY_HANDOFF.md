@@ -56,3 +56,9 @@ gunicorn --no-control-socket --bind 127.0.0.1:9100 --workers 2 sis.wsgi:applicat
 [INSPECTED-ONLY] The GitHub README remains unchanged. The deployed design would use a TypeScript-driven shell instead of the proposed server-rendered forms. The backup operator has wider access than the planned read-only role. Deployment checks emit Django W005 and W021 for subdomain HSTS and preload, deliberately disabled for this private-host design. See docs/ARCHITECTURE_RECONCILIATION.md before changing scope.
 
 [NOT RUN / BLOCKED] Production release, live school network, production recovery and manual accessibility remain open. M6-verification.log covers the functional run only. It does not represent a fresh independent security assessment or a hosted CI run.
+
+## 14 December 2026 · v0.1.1
+
+For multi-page student reports use the application's Print report button. Browser print shortcuts only print the visible page, which now carries a partial-results warning. The button fetches the complete enrollment through the existing report route before opening print. On connection failure, reconnect and retry. Above 1,000 assessments the server declines to generate a complete copy. This implementation limit prevents oversized responses and can be revisited with a streaming design. Normal report browsing is unchanged.
+
+See app.ts, sis/school.py and docs/API.md. No migration or dependency change. After building assets, run pytest -q test_audit.py -k print_ with pdftotext available. The tests cover the browser print event, PDF contents, offline recovery and API limits.

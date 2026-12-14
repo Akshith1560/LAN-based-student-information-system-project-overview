@@ -1026,3 +1026,83 @@ def test_recorded_boundary(school, last_score):
     assert result.status_code == 409
     assert "Enroll separately after this period." in result.json()["error"]["message"]
     assert Enrollment.objects.get(student=e.student).ends == original[0]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_print_from_later_results(live_server, school):
+    import subprocess
+
+    Assessment.objects.bulk_create(
+        [
+            Assessment(
+                group=school.group,
+                day=school.group.ends,
+                title=f"Quiz {i:03d}",
+                maximum=10,
+            )
+            for i in range(1, 106)
+        ]
+    )
+    Score.objects.create(enrollment=school.member, assessment=school.exam, points=0)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        page = browser.new_page()
+        page.goto(live_server.url)
+        page.get_by_label("Username").fill("registrar")
+        page.get_by_label("Password", exact=True).fill(school.pw)
+        for label in ("Sign in", "Open record", "View report", "Next results"):
+            page.get_by_role("button", name=label, exact=True).click()
+        expect(page.get_by_text("First results")).to_be_visible()
+        page.evaluate(
+            """window.addEventListener('beforeprint',()=>{window.printed=document.querySelectorAll('section:last-of-type .row').length})"""
+        )
+        warning = page.get_by_text("Partial results.", exact=False)
+        expect(warning).to_be_visible()
+        page.context.set_offline(True)
+        page.get_by_role("button", name="Print report").click()
+        expect(page.get_by_role("alert")).to_contain_text("Connection interrupted")
+        assert page.evaluate("window.printed") is None
+        expect(warning).to_be_visible()
+        page.context.set_offline(False)
+        page.get_by_role("button", name="Print report").click()
+        expect(page.locator("section:last-of-type .row")).to_have_count(106)
+        expect(warning).to_have_count(0)
+        assert page.evaluate("window.printed") == 106
+        expect(page.get_by_text("First results")).to_have_count(0)
+        if shutil.which("pdftotext"):
+            text = subprocess.run(
+                ["pdftotext", "-", "-"],
+                input=page.pdf(),
+                capture_output=True,
+                check=True,
+            ).stdout.decode()
+            assert "Maths" in text and "0.00 / 10.00" in text
+            assert all(text.count(f"Quiz {i:03d}") == 1 for i in range(1, 106))
+            assert text.count("Ungraded") == 105
+        browser.close()
+
+
+@pytest.mark.django_db
+def test_print_limit_is_explicit(school):
+    path = BASE + f"students/{school.student.pk}/report"
+    params = {"enrollment": str(school.member.pk), "print": "1"}
+    for invalid in ({"limit": "1"}, {"after": "1"}, {"print": "0"}):
+        assert school.registrar.get(path, params | invalid).status_code == 422
+    Assessment.objects.bulk_create(
+        [
+            Assessment(
+                group=school.group,
+                day=school.group.ends,
+                title=f"Result {i}",
+                maximum=10,
+            )
+            for i in range(999)
+        ]
+    )
+    good = school.registrar.get(path, params)
+    assert len(good.json()["data"]) == 1000
+    Assessment.objects.create(
+        group=school.group, day=school.group.ends, title="Extra", maximum=10
+    )
+    error = school.registrar.get(path, params)
+    assert error.status_code == 422 and "1,000" in error.json()["error"]["message"]

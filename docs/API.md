@@ -27,3 +27,7 @@ Dates use YYYY-MM-DD. Attendance accepts present, absent, late or excused. Corre
 Errors contain success=false and an error object with code, message and requestId. Reload on 409 before reapplying edits. Wait for Retry-After on 429. Login limits are 5 per normalized account and 20 per IP per minute. Authenticated reads allow 120 per user, writes 30, reports and password changes share 5. A 600 per IP ceiling also applies outside login and logout. Authenticated sign-out remains available when normal quotas are exhausted. CSRF and session validation still apply. Liveness and readiness bypass app rate limits. Restrict network access at the host.
 
 The design proposed separate feature directories, SSR forms, and additional indexes and test layers. The current implementation groups workflows in modules with common models, a client-rendered shell, an ORM and PostgreSQL constraints and triggers. No third-party data services are enabled.
+
+## Complete reports in v0.1.1
+
+GET students/{id}/report with enrollment and print=1 returns all assessments for that enrollment in ID order. The response retains the usual data, period, student, counts and pagination fields with hasMore false. Omit after and limit in print mode. Invalid combinations and reports exceeding 1,000 assessments return 422 without partial data. Regular browsing stays paginated. A print request counts toward the existing report quota.

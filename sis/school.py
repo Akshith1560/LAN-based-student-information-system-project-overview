@@ -78,11 +78,25 @@ def students(r, pk, tail, d, write):
         return student(o)
     o = (Student.objects.select_for_update() if write else Student.objects).get(pk=pk)
     if tail == ["report"] and not write:
-        fields(d, "enrollment after limit")
+        fields(d, "enrollment after limit print")
+        printing = "print" in d
+        if printing:
+            require(d["print"] == "1" and not ("after" in d or "limit" in d))
         e = o.enrollment_set.select_related("group").get(pk=number(d.get("enrollment")))
         counts = e.attendance_set.values("status").annotate(total=Count("id"))
         assessments = e.group.assessment_set.filter(day__range=(e.starts, e.ends))
-        result = page(assessments, d, exam)
+        if printing:
+            records = list(assessments.order_by("id")[:1001])
+            require(
+                len(records) <= 1000,
+                "This report exceeds the 1,000 assessment print limit. No complete report was generated.",
+            )
+            result = {
+                "data": [exam(item) for item in records],
+                "pagination": {"hasMore": False, "nextCursor": None},
+            }
+        else:
+            result = page(assessments, d, exam)
         scores = dict(
             e.score_set.filter(
                 assessment_id__in=[x["id"] for x in result["data"]]

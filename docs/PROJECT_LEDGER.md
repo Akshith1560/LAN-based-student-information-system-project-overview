@@ -153,3 +153,9 @@ Scope remains the original GitHub LAN README and one school per database. Cloud-
 |Scheduling|Shell syntax, user-mode unit verification and daily 01:00 UTC timer expression passed. No job enabled|
 
 [INSPECTED-ONLY] docs/ARCHITECTURE_RECONCILIATION.md records plan differences, workload limits and operational decisions. Only the cloud functional scope passed. [NOT RUN / BLOCKED] FR-06 physical acceptance, off-host recovery, privileged operator review, field performance and manual accessibility remain open. No publication or live rollout.
+
+## 2026-12-13 · v0.1.1 report printing
+
+[INSPECTED-ONLY] M6 verified a short PDF. The print button currently calls window.print on a paginated view. Verify completeness from a later results page.
+
+[VERIFIED-EXECUTION] 2026-12-14. The original print action saw 50 of 106 assessments on page two. Two regression tests passed after the fix. Chromium recorded 106 rows at beforeprint, and PDF text contained every numbered assessment once, 105 ungraded results and a zero. Offline generation stopped before printing and succeeded after reconnecting. API boundary cases covered invalid parameters and 1,000 versus 1,001 assessments. The cap bounds memory use. Physical printing remains open.
