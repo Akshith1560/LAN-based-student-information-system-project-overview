@@ -159,3 +159,18 @@ Scope remains the original GitHub LAN README and one school per database. Cloud-
 [INSPECTED-ONLY] M6 verified a short PDF. The print button currently calls window.print on a paginated view. Verify completeness from a later results page.
 
 [VERIFIED-EXECUTION] 2026-12-14. The original print action saw 50 of 106 assessments on page two. Two regression tests passed after the fix. Chromium recorded 106 rows at beforeprint, and PDF text contained every numbered assessment once, 105 ungraded results and a zero. Offline generation stopped before printing and succeeded after reconnecting. API boundary cases covered invalid parameters and 1,000 versus 1,001 assessments. The cap bounds memory use. Physical printing remains open.
+
+## 2026-12-14 · Cloud CI parity, runtime role & audit closures
+
+[VERIFIED-EXECUTION] Hosted GitHub Actions run `49225898002` (commit `ef87623` on branch `release-readiness/ci-and-audit-closures`, `3m 2s`) verified the updated `.github/workflows/check.yml`, `ops/runtime.sql`, `ops/drill.sh`, `test_audit.py`, `benchmark.py`, and `docs/OPERATIONS.md`:
+
+|Check|Result|
+|---|---|
+|Static, audit & build|`ops/check.sh` passed with `poppler-utils` (`pdftotext`) installed: Ruff lint/format (34 files), Prettier, `mypy` (26 files), `tsc`, Django check, migrations check, `collectstatic`, `npm audit` (0 high+), `pip-audit` (0 known)|
+|Functional & browser tests|69 passed in `74.21s` (`test_audit.py` adds HTTP `413`/`415`/non-finite JSON/role-body `403`, two-browser remote session revocation + temporary expiry, `America/New_York` DST/leap-day `2024-02-29` & `2026-03-08`, and forced-password-change / validation-alert / print-mode accessibility checks)|
+|Recovery & `sis_runtime`|`ops/drill.sh` passed (`1s` restore reconciliation, corrupt copy rejected, 8 table counts & report matched); `ops/runtime.sql` applied on `sis_restore_drill` as `sis_runtime` with API `200`/`204` verified and `UPDATE sis_audit`, `DELETE FROM sis_audit`, `DELETE FROM sis_student` denied|
+|Mutations, TLS & scan|`ops/mutations.py` 3/3 detected; `ops/https_check.sh` returned `200` (`/healthz`, `/readyz`, `/assets/app.js`), `401` (`/api/v1/me`), `403` (`/api/v1/login`); Gitleaks `no leaks found` (~569.80 KB); `bash -n ops/*.sh` and `systemd-analyze` passed|
+|Benchmarks|`benchmark.py` 4 passed in `40.39s`: read p95 `15.60 ms`, login p95 `78.95 ms`, 200k-row save p95 `22.43 ms`, mixed 50-read/50-save load (`10/s`) `read_p95=15.92 ms` and `write_p95=22.09 ms`, Chromium `375`/`1440`px LCP `84`/`68 ms`|
+|License inventory|59 Python packages in `.venv` (`Django` BSD-3-Clause, `argon2-cffi`/`gunicorn`/`whitenoise` MIT, `psycopg`/`psycopg-binary` LGPL-3.0-only, dev-only `hypothesis`/`certifi`/`pathspec` MPL-2.0 & `text-unidecode` Artistic) and 3 npm dev packages (`typescript` Apache-2.0, `prettier` MIT, `axe-core` MPL-2.0)|
+
+[NOT RUN / BLOCKED] Physical two-laptop WAN-off LAN trial, real off-host `/mnt/sis-backup` media, separate key custody, live `systemd` timer execution, physical print/screen-reader accessibility, and school authorization remain open per `docs/OPERATIONS.md`.
