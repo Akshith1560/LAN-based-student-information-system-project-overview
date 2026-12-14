@@ -18,11 +18,11 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: ci-only
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.12'
       - run: uv sync --frozen

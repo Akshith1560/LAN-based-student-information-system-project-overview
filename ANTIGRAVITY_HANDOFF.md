@@ -62,3 +62,5 @@ gunicorn --no-control-socket --bind 127.0.0.1:9100 --workers 2 sis.wsgi:applicat
 For multi-page student reports use the application's Print report button. Browser print shortcuts only print the visible page, which now carries a partial-results warning. The button fetches the complete enrollment through the existing report route before opening print. On connection failure, reconnect and retry. Above 1,000 assessments the server declines to generate a complete copy. This implementation limit prevents oversized responses and can be revisited with a streaming design. Normal report browsing is unchanged.
 
 See app.ts, sis/school.py and docs/API.md. No migration or dependency change. After building assets, run pytest -q test_audit.py -k print_ with pdftotext available. The tests cover the browser print event, PDF contents, offline recovery and API limits.
+
+Cloud verification passed 65 tests plus three benchmarks. GitHub Actions run 49219723110 passed 65 tests and the recovery drill. Its Node 20 deprecation warning prompted a workflow update to Node 24 compatible versions of checkout, setup-node and setup-uv. No runtime dependency changed.
