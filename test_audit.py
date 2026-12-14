@@ -1106,3 +1106,265 @@ def test_print_limit_is_explicit(school):
     )
     error = school.registrar.get(path, params)
     assert error.status_code == 422 and "1,000" in error.json()["error"]["message"]
+
+
+def test_http_payload_and_role_body_guards(school):
+    text_response = school.registrar.post(
+        BASE + "students", "{}", content_type="text/plain"
+    )
+    assert text_response.status_code == 415
+    oversized = school.registrar.post(
+        BASE + "students",
+        b'{"name":"' + (b"a" * 70000) + b'","admission":"BIG"}',
+        content_type="application/json",
+    )
+    assert oversized.status_code == 413
+    for invalid_json in (
+        '{"name":"Bad","admission":NaN}',
+        '{"name":"Bad","admission":Infinity}',
+    ):
+        bad = school.registrar.post(
+            BASE + "students", invalid_json, content_type="application/json"
+        )
+        assert bad.status_code == 400
+    admin_post = send(
+        school.admin, "students", {"name": "Blocked", "admission": "BLK01"}
+    )
+    assert admin_post.status_code == 403
+    teacher_post = send(
+        school.teacher,
+        "classes",
+        {
+            "label": "Blocked",
+            "teacher": str(school.actors["teacher"].pk),
+            "starts": school.day,
+            "ends": school.day,
+        },
+    )
+    assert teacher_post.status_code == 403
+    registrar_post = send(
+        school.registrar,
+        f"classes/{school.group.pk}/attendance",
+        {
+            "day": school.day,
+            "rows": [
+                {
+                    "enrollment": str(school.member.pk),
+                    "version": "0",
+                    "status": "present",
+                }
+            ],
+        },
+    )
+    assert registrar_post.status_code == 403
+    assert Student.objects.count() == 1
+    assert Group.objects.count() == 1
+    assert not Attendance.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_remote_revocation_and_temporary_expiry(live_server, school):
+    temp_pw = secrets.token_urlsafe(18)
+    assert (
+        send(
+            school.admin,
+            "staff",
+            {"username": "tempuser", "role": "teacher", "temporaryPassword": temp_pw},
+        ).status_code
+        == 201
+    )
+    temp_client = Client()
+    assert (
+        send(
+            temp_client, "login", {"username": "tempuser", "password": temp_pw}
+        ).status_code
+        == 200
+    )
+    assert temp_client.get(BASE + "classes").status_code == 403
+    Staff.objects.filter(username="tempuser").update(
+        temporary_until=timezone.now() - timedelta(minutes=1)
+    )
+    assert temp_client.get(BASE + "me").status_code == 401
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        page = browser.new_page(viewport={"width": 375, "height": 812})
+        page.set_default_timeout(6000)
+        page.goto(live_server.url)
+        page.get_by_label("Username").fill("teacher")
+        page.get_by_label("Password", exact=True).fill(school.pw)
+        page.get_by_role("button", name="Sign in", exact=True).click()
+        page.get_by_role("button", name="Attendance", exact=True).click()
+        page.get_by_label("Demo student · status").select_option("present")
+        assert (
+            send(
+                school.admin,
+                f"staff/{school.actors['teacher'].pk}",
+                {"version": "1", "suspend": True},
+            ).status_code
+            == 200
+        )
+        page.get_by_role("button", name="Save changes", exact=True).click()
+        expect(page.get_by_text("Staff sign in")).to_be_visible()
+        expect(page.locator("#error")).to_contain_text("Sign in again.")
+        browser.close()
+    assert not Attendance.objects.exists()
+
+
+@pytest.mark.django_db
+def test_timezone_dst_and_leap_day_boundaries(school, monkeypatch):
+    from datetime import datetime
+    from datetime import timezone as dt_timezone
+
+    from django.test import override_settings
+
+    leap_student = Student.objects.create(name="Leap Pupil", admission="LP29")
+    with override_settings(TIME_ZONE="America/New_York"):
+        timezone.activate("America/New_York")
+        try:
+            monkeypatch.setattr(
+                timezone,
+                "now",
+                lambda: datetime(2024, 3, 1, 3, 0, tzinfo=dt_timezone.utc),
+            )
+            home = school.registrar.get("/")
+            assert home.status_code == 200
+            assert b'data-today="2024-02-29"' in home.content
+            leap_group = send(
+                school.registrar,
+                "classes",
+                {
+                    "label": "Leap",
+                    "teacher": str(school.actors["teacher"].pk),
+                    "starts": "2024-02-29",
+                    "ends": "2024-03-01",
+                },
+            )
+            assert leap_group.status_code == 201
+            gid = leap_group.json()["id"]
+            leap_enr = send(
+                school.registrar,
+                f"classes/{gid}/enrollments",
+                {
+                    "student": str(leap_student.pk),
+                    "starts": "2024-02-29",
+                    "ends": "2024-03-01",
+                },
+            )
+            assert leap_enr.status_code == 201
+            eid = leap_enr.json()["id"]
+            assert (
+                send(
+                    school.teacher,
+                    f"classes/{gid}/attendance",
+                    {
+                        "day": "2024-02-29",
+                        "rows": [
+                            {"enrollment": eid, "version": "0", "status": "present"}
+                        ],
+                    },
+                ).status_code
+                == 200
+            )
+            assert (
+                send(
+                    school.teacher,
+                    f"classes/{gid}/attendance",
+                    {
+                        "day": "2024-03-01",
+                        "rows": [
+                            {"enrollment": eid, "version": "0", "status": "present"}
+                        ],
+                    },
+                ).status_code
+                == 422
+            )
+            monkeypatch.setattr(
+                timezone,
+                "now",
+                lambda: datetime(2026, 3, 8, 4, 30, tzinfo=dt_timezone.utc),
+            )
+            assert timezone.localdate().isoformat() == "2026-03-07"
+            monkeypatch.setattr(
+                timezone,
+                "now",
+                lambda: datetime(2026, 3, 8, 7, 30, tzinfo=dt_timezone.utc),
+            )
+            assert timezone.localdate().isoformat() == "2026-03-08"
+        finally:
+            timezone.deactivate()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_onboarding_error_and_print_accessibility(live_server, school):
+    from pathlib import Path
+
+    temp_pw = secrets.token_urlsafe(18)
+    assert (
+        send(
+            school.admin,
+            "staff",
+            {"username": "onboard", "role": "registrar", "temporaryPassword": temp_pw},
+        ).status_code
+        == 201
+    )
+    axe = Path("node_modules/axe-core/axe.min.js").read_text()
+    violations: list[tuple[str, str, int, object]] = []
+
+    def check_page(page, label: str) -> None:
+        if not page.evaluate("Boolean(window.axe)"):
+            page.evaluate(axe)
+        cases: list[tuple[Literal["light", "dark"], int]] = [
+            ("light", 320),
+            ("dark", 320),
+            ("light", 375),
+            ("dark", 375),
+            ("light", 1440),
+            ("dark", 1440),
+        ]
+        for theme, width in cases:
+            page.emulate_media(color_scheme=theme)
+            page.set_viewport_size({"width": width, "height": 900})
+            issues = page.evaluate("""async()=> {
+                const problems=(await axe.run()).violations.map(v=>[v.id,v.nodes[0].target]);
+                if(document.documentElement.scrollWidth>innerWidth) problems.push(["overflow"]);
+                for(const item of document.querySelectorAll("button,summary,input:not([type=hidden]),select")){
+                    const {width,height}=item.getBoundingClientRect();
+                    if(width && height && (width<44 || height<44)) problems.push(["target",item.tagName,item.getAttribute("name"),width,height]);
+                }
+                return problems;
+            }""")
+            if issues:
+                violations.append((label, theme, width, issues))
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        page = browser.new_page(viewport={"width": 375, "height": 812})
+        page.set_default_timeout(6000)
+        page.goto(live_server.url)
+        page.get_by_label("Username").fill("onboard")
+        page.get_by_label("Password", exact=True).fill(temp_pw)
+        page.get_by_role("button", name="Sign in", exact=True).click()
+        expect(page.locator("h1")).to_have_text("Change password")
+        expect(page.locator("nav button")).to_have_count(1)
+        check_page(page, "forced-password-change")
+        page.get_by_role("button", name="Sign out", exact=True).click()
+        page.get_by_label("Username").fill("registrar")
+        page.get_by_label("Password", exact=True).fill(school.pw)
+        page.get_by_role("button", name="Sign in", exact=True).click()
+        page.get_by_label("Full name").fill("Bad Entry")
+        page.get_by_label("Admission number", exact=True).first.fill("BAD CODE")
+        page.get_by_role("button", name="Register student", exact=True).click()
+        expect(page.locator("#error")).to_contain_text("Use letters")
+        check_page(page, "validation-alert")
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.get_by_role("button", name="Open record", exact=True).click()
+        page.get_by_role("button", name="View report", exact=True).click()
+        page.emulate_media(media="print")
+        for width in (375, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            expect(page.locator("header")).to_be_hidden()
+        page.emulate_media(media="screen")
+        browser.close()
+    assert not violations, str(violations)
