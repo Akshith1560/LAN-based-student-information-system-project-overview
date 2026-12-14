@@ -217,7 +217,7 @@ def test_browser_timing(live_server):
             assert metrics["feedback"] <= 100 and metrics["longestEvent"] <= 200
             page.close()
         browser.close()
-        
+
 
 @pytest.mark.django_db(transaction=True)
 def test_mixed_read_write_target(live_server):
