@@ -1208,9 +1208,9 @@ def test_remote_revocation_and_temporary_expiry(live_server, school):
         page.get_by_label("Demo student · status").select_option("present")
 
         admin_page.get_by_text("Manage teacher", exact=True).click()
-        admin_page.once("dialog", lambda dialog: dialog.accept())
         details = admin_page.locator("details").filter(has_text="Manage teacher")
-        details.get_by_role("button", name="Suspend", exact=True).click()
+        details.get_by_label("Temporary password").fill(secrets.token_urlsafe(18))
+        details.get_by_role("button", name="Reset and activate", exact=True).click()
         expect(admin_page.locator("#notice")).to_have_text("Saved.")
 
         page.get_by_role("button", name="Save changes", exact=True).click()
