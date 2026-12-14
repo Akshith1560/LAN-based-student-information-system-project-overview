@@ -74,3 +74,35 @@ elapsed=$((SECONDS-started))
 echo "Restore through reconciliation: ${elapsed}s"
 ((elapsed <= 7200))
 echo "Report matched. Audit retained. Sessions and limits excluded."
+runtime_pass=$(openssl rand -hex 24)
+docker exec -i "$DB_CONTAINER" psql -U postgres -d "$RESTORE_DB" -v ON_ERROR_STOP=1 -v pass="$runtime_pass" << 'SQL'
+CREATE ROLE sis_runtime WITH LOGIN PASSWORD :'pass';
+SQL
+docker exec -i "$DB_CONTAINER" psql -U postgres -d "$RESTORE_DB" -v ON_ERROR_STOP=1 < ops/runtime.sql
+PGUSER=sis_runtime PGPASSWORD="$runtime_pass" PGDATABASE="$RESTORE_DB" python manage.py shell --verbosity 0 -c '
+import os
+from django.db import ProgrammingError, connection, transaction
+from django.test import Client
+from sis.models import Enrollment, Student
+client = Client(HTTP_HOST="localhost")
+assert client.get("/healthz").status_code == 200
+assert client.get("/readyz").status_code == 200
+assert client.post("/api/v1/login", {"username": "registrar", "password": os.environ["SIS_SECRET"]}, content_type="application/json").status_code == 200
+student = Student.objects.get()
+enrollment = Enrollment.objects.get()
+report = client.get(f"/api/v1/students/{student.pk}/report", {"enrollment": enrollment.pk}).json()
+assert report["counts"] == {"present": 1} and report["data"][0]["points"] == "85.25"
+assert client.post("/api/v1/logout", {}, content_type="application/json").status_code == 204
+for stmt in (
+    "UPDATE sis_audit SET target = 0",
+    "DELETE FROM sis_audit",
+    "DELETE FROM sis_student",
+):
+    try:
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute(stmt)
+        raise AssertionError(f"Expected denial for {stmt}")
+    except ProgrammingError:
+        pass
+'
+echo "Runtime least-privilege grants verified on restored database."
