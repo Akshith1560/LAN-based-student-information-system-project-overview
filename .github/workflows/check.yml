@@ -25,12 +25,71 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.12'
+      - name: Install system verification utilities
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - run: uv sync --frozen
       - run: uv run playwright install --with-deps chromium
       - run: |
           export SIS_SECRET="$(openssl rand -hex 40)"
           bash ops/check.sh
-      - name: Verify isolated backup and restore
+      - name: Verify isolated backup, restore, and runtime grants
         run: |
           source .venv/bin/activate
           bash ops/drill.sh
+      - name: Run mutations, benchmarks, loopback TLS, secret scan, and host unit checks
+        run: |
+          source .venv/bin/activate
+          export SIS_SECRET="$(openssl rand -hex 40)"
+          export SIS_LOCAL=1
+          python ops/mutations.py
+          pytest -s -q benchmark.py
+          python manage.py migrate --noinput
+          bash ops/https_check.sh
+          bash ops/scan.sh
+          for script in ops/*.sh; do bash -n "$script"; done
+          (
+            XDG_RUNTIME_DIR=$(mktemp -d)
+            export XDG_RUNTIME_DIR
+            trap 'rmdir "$XDG_RUNTIME_DIR/systemd" "$XDG_RUNTIME_DIR" 2>/dev/null || true' EXIT
+            systemd-analyze --user --recursive-errors=no verify ops/systemd/*
+          )
+          schedule=$(sed -n 's/^OnCalendar=//p' ops/systemd/sis-backup.timer)
+          [[ "$schedule" == '*-*-* 01:00:00 UTC' ]]
+          systemd-analyze calendar "$schedule"
+      - name: Print dependency license inventory
+        run: |
+          source .venv/bin/activate
+          python - << 'PY'
+          import importlib.metadata as md
+          import json
+          from pathlib import Path
+
+          py_licenses = {}
+          for dist in sorted(md.distributions(), key=lambda d: d.metadata["Name"].lower()):
+              name = dist.metadata["Name"]
+              ver = dist.version
+              lic = dist.metadata.get("License-Expression") or dist.metadata.get("License")
+              if not lic or len(lic) > 80:
+                  classifiers = [
+                      c.split(" :: ")[-1]
+                      for c in dist.metadata.get_all("Classifier", [])
+                      if c.startswith("License ::")
+                  ]
+                  lic = "; ".join(classifiers) if classifiers else (lic or "UNKNOWN").splitlines()[0][:80]
+              py_licenses.setdefault(lic, []).append(f"{name}=={ver}")
+          print("PYTHON_PACKAGE_COUNT", sum(len(v) for v in py_licenses.values()))
+          for lic, items in sorted(py_licenses.items()):
+              print(f"PY_LIC | {lic} | {len(items)} | {', '.join(items)}")
+
+          lock = json.loads(Path("package-lock.json").read_text())
+          npm_licenses = {}
+          for k, v in lock.get("packages", {}).items():
+              if not k:
+                  continue
+              npm_licenses.setdefault(str(v.get("license", "UNKNOWN")), []).append(
+                  f"{k.split('node_modules/')[-1]}@{v.get('version', '')}"
+              )
+          print("NPM_PACKAGE_COUNT", sum(len(v) for v in npm_licenses.values()))
+          for lic, items in sorted(npm_licenses.items()):
+              print(f"NPM_LIC | {lic} | {len(items)} | {', '.join(items)}")
+          PY

@@ -38,3 +38,10 @@ P2 fixed in app.ts:740–760. Identically named students shared indistinguishabl
 ### Automated staff accessibility matrix
 
 test_audit.py:539 exercises the sign-in screen, staff accounts, activity log, password change, directory, archive, student details, report, registrar classes, roster, teacher classes, closed classes, attendance, assessment list and scores. Each state is scanned in both light and dark themes at 375 and 1440 CSS pixels. The test checks visible buttons, summaries, inputs and selects against the project target of 44 by 44 CSS pixels. It checks page overflow, axe violations and browser errors. This covers selected synthetic data and expanded forms in Chromium. It does not certify manual WCAG conformance or every error state.
+
+### Cloud CI parity, runtime role & boundary follow-up (2026-12-14)
+
+Verified in hosted GitHub Actions run `49225898002` (`ef87623` on `release-readiness/ci-and-audit-closures`, `69` tests + `4` benchmarks):
+- `ops/runtime.sql` dynamically grants `CONNECT` to `current_database()`, and `ops/drill.sh` exercises `sis_runtime` on `sis_restore_drill` while confirming `UPDATE sis_audit`, `DELETE FROM sis_audit`, and `DELETE FROM sis_student` raise `ProgrammingError`.
+- `test_audit.py` now covers `413` oversized body, `415` content type, `NaN`/`Infinity` JSON constants, role-denied valid bodies (`403`), two-browser remote session revocation on password reset, temporary-password expiry, `America/New_York` DST/leap-day date gating, and forced-password-change / validation-alert / `@media print` accessibility checks.
+- Physical LAN trust, off-host encrypted storage, offline GPG key custody, live `systemd` timers, manual assistive technology testing, and external authenticated CodeRabbit/Endor scans remain open.
