@@ -180,3 +180,17 @@ Scope remains the original GitHub LAN README and one school per database. Cloud-
 [INSPECTED-ONLY] Base cb35bb3 includes merged PRs 7, 8 and 10. The six features exist. Remaining integration check follows synthetic records created through the staff API into the restored database and verifies the report and audit history under sis_runtime. Physical acceptance remains separate.
 
 [VERIFIED-EXECUTION] The isolated integration drill restored the original seeded scenario and the API-created scenario. Exact report and audit-write comparisons passed with sis_runtime. Standalone restore through reconciliation took 7s on synthetic data. This is a cloud functional check. Host recovery objectives and manual acceptance remain open.
+
+## 2026-12-26 · CampusOS full application UI redesign
+
+[VERIFIED-EXECUTION] Branch `design/alphabet-design-system` safely stashed its staged PR #10 leftovers before merging fetched `origin/main` (`ca43d7e`, which includes the Playwright `Page.printToPDF` fix `cb35bb3`). No merge to `main` and no force-push. The complete staff shell and workflow styling now covers responsive navigation, page headers, surfaces/cards, record rows, forms, feedback, reports, dark/forced-color/reduced-motion modes and accessible confirmation dialogs. CampusOS identity and same-origin/LAN data behavior remain; no dependency or paid asset/service was added.
+
+|Check|Result|
+|---|---|
+|TypeScript and formatting|`npx tsc` passed; Prettier check passed for `app.ts`, `assets/site.css` and `tsconfig.json`; Ruff check and format check passed (38 files).|
+|Django and static assets|`manage.py check` passed with no issues; migration check reported no changes and warned that PostgreSQL history could not be checked; `collectstatic --noinput` passed. A rendered `GET /` smoke returned 200 with CSP and CampusOS shell.|
+|Browser/UI|Local Chromium sign-in smoke passed 10 width/theme combinations (320, 375, 680, 681, 1440 px; light and dark): axe 0 violations, no horizontal overflow, no control below 44 px and no external requests.|
+|Tests|`test_ops_and_identity_hardening.py`: 4 passed. Combined `test_audit.py test_ops_and_identity_hardening.py test_system.py`: 18 passed, 50 database-setup errors because no PostgreSQL service is available. Full `pytest -q` stopped at collection because Windows Python lacks POSIX `fcntl` required by `test_recovery.py`.|
+|Other checks|Mypy 2.4.1 exited with an internal `NewSemanalDjangoPlugin` error. `ops/check.sh`/`ops/scan.sh` full cloud workflow remains unverified here; this Windows environment has no PostgreSQL or Docker and must not install tooling outside the cloud workspace.|
+
+[NOT RUN / BLOCKED] Full PostgreSQL-backed/browser regression suite, recovery suite, mypy and container-backed secret scan must be rerun in the approved Linux cloud workspace before release. This is exact local evidence, not a release sign-off.

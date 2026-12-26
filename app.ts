@@ -92,8 +92,71 @@ async function api(path: string, body?: RecordData): Promise<RecordData> {
   }, 900000);
   return Array.isArray(data) ? { data } : obj(data);
 }
+async function confirmAction(
+  heading: string,
+  messageText: string,
+  confirmLabel: string,
+  eyebrowText: string,
+  destructive = false,
+): Promise<boolean> {
+  const dialog = el("dialog", "", "confirm-dialog");
+  const content = el("div");
+  const eyebrow = el("small", eyebrowText, "eyebrow");
+  const title = el("h2", heading);
+  const message = el("p", messageText);
+  const actions = el("div", "", "dialog-actions");
+  const cancel = el(
+    "button",
+    eyebrowText === "Unsaved changes" ? "Keep editing" : "Cancel",
+    "secondary",
+  );
+  const confirm = el("button", confirmLabel, destructive ? "danger" : "");
+  cancel.type = "button";
+  confirm.type = "button";
+  cancel.onclick = () => dialog.close("cancel");
+  confirm.onclick = () => dialog.close("confirm");
+  dialog.setAttribute("aria-labelledby", "confirm-title");
+  dialog.setAttribute("aria-describedby", "confirm-message");
+  title.id = "confirm-title";
+  message.id = "confirm-message";
+  actions.append(cancel, confirm);
+  content.append(eyebrow, title, message, actions);
+  dialog.append(content);
+  document.body.append(dialog);
+  const result = new Promise<boolean>((resolve) => {
+    dialog.addEventListener(
+      "close",
+      () => {
+        const accepted = dialog.returnValue === "confirm";
+        dialog.remove();
+        resolve(accepted);
+      },
+      { once: true },
+    );
+    dialog.addEventListener(
+      "cancel",
+      (event) => {
+        event.preventDefault();
+        dialog.close("cancel");
+      },
+      { once: true },
+    );
+  });
+  dialog.showModal();
+  cancel.focus();
+  return result;
+}
+function confirmDiscard() {
+  return confirmAction(
+    "Leave this page?",
+    "This page has unsaved edits. Leaving now will discard them.",
+    "Discard edits",
+    "Unsaved changes",
+    true,
+  );
+}
 async function run(fn: Task, discard = true) {
-  if (busy || (discard && dirty && !confirm("Discard unsaved edits?"))) return;
+  if (busy || (discard && dirty && !(await confirmDiscard()))) return;
   busy = true;
   alertBox.textContent = "";
   notice.textContent = "Working…";
@@ -119,14 +182,55 @@ function btn(label: string, fn: Task, secondary = false) {
   b.onclick = () => run(fn);
   return b;
 }
+function navButton(label: string, fn: Task) {
+  const item = btn(label, fn, true);
+  item.dataset.section = label;
+  return item;
+}
+function pageDescription(title: string) {
+  if (title === "Staff accounts") return "Manage staff access for your school.";
+  if (title === "Activity log")
+    return "Review administrative activity and request references.";
+  if (title === "Students" || title === "Archived students")
+    return "Find and manage student records held on this school network.";
+  if (title.startsWith("Admission "))
+    return "Student identity, enrollment periods and report history.";
+  if (title === "Student report")
+    return "Attendance totals and assessment results for this enrollment.";
+  if (title === "Classes" || title === "Closed classes")
+    return "View classes, teaching assignments and learning activity.";
+  if (title === "Change password")
+    return "Keep your staff account secure with a private password.";
+  return "CampusOS staff workspace · School network";
+}
+function sectionForTitle(title: string) {
+  if (title === "Staff accounts") return "Staff";
+  if (title === "Activity log") return "Activity log";
+  if (title === "Change password") return "Password";
+  if (/^(Students|Archived students|Student report|Admission )/.test(title))
+    return "Students";
+  return "Classes";
+}
 function showPage(title: string) {
   dirty = false;
   drafts.clear();
-  page.replaceChildren(
+  const heading = el("div", "", "page-heading");
+  heading.append(
     el("small", me.username ? me.username + " / " + me.role : "Staff access"),
     el("h1", title),
+    el("p", pageDescription(title)),
   );
-  document.title = title + " · Student System";
+  page.replaceChildren(heading);
+  const active = sectionForTitle(title);
+  for (const item of nav.querySelectorAll<HTMLButtonElement>(
+    "button[data-section]",
+  )) {
+    const selected = item.dataset.section === active;
+    item.classList.toggle("is-current", selected);
+    if (selected) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  }
+  document.title = title + " · CampusOS Student System";
   by("#content").focus();
 }
 function panel(title: string) {
@@ -195,7 +299,7 @@ function form(
   inputs: HTMLElement[],
   save: (d: Data) => Promise<void>,
 ) {
-  const f = el("form");
+  const f = el("form", "", "form-layout");
   f.append(...inputs, el("button", label));
   f.oninput = () => {
     dirty = true;
@@ -404,7 +508,17 @@ async function staff(after = "") {
         btn(
           "Suspend",
           async () => {
-            if (confirm("Suspend " + a.username + "?"))
+            if (
+              await confirmAction(
+                "Suspend staff account?",
+                "Suspend " +
+                  a.username +
+                  "? Their access will be revoked immediately.",
+                "Suspend account",
+                "Staff access",
+                true,
+              )
+            )
               await update({ suspend: true });
           },
           true,
@@ -512,9 +626,20 @@ async function detail(id: string, after = "") {
     btn(
       s.archived === "true" ? "Restore student" : "Archive student",
       async () => {
-        if (confirm("Change archive status?")) {
+        const archiving = s.archived !== "true";
+        if (
+          await confirmAction(
+            archiving ? "Archive student?" : "Restore student?",
+            archiving
+              ? "The student record will move out of the active directory. Enrollment history and reports are retained."
+              : "The student record will return to the active directory.",
+            archiving ? "Archive record" : "Restore record",
+            "Student record",
+            archiving,
+          )
+        ) {
           await api(path, {
-            archived: s.archived !== "true",
+            archived: archiving,
             version: s.version,
           });
           done();
@@ -704,7 +829,15 @@ async function classesPage(closed = false, after = "") {
       if (g.ends! < today)
         p.append(
           btn("Close class", async () => {
-            if (confirm("Permanently close this class?"))
+            if (
+              await confirmAction(
+                "Close this class?",
+                "Closing a class is permanent and freezes its attendance and assessment records.",
+                "Close class",
+                "Class management",
+                true,
+              )
+            )
               await update({ close: true });
           }),
         );
@@ -860,16 +993,16 @@ async function start() {
   }
   let home: Task = () => classesPage();
   if (me.role === "admin") {
-    nav.append(btn("Staff", staff), btn("Activity log", audit));
+    nav.append(navButton("Staff", staff), navButton("Activity log", audit));
     home = staff;
   } else {
     if (me.role === "registrar") {
-      nav.append(btn("Students", () => students()));
+      nav.append(navButton("Students", () => students()));
       home = () => students();
     }
-    nav.append(btn("Classes", () => classesPage()));
+    nav.append(navButton("Classes", () => classesPage()));
   }
-  nav.append(btn("Password", password), btn("Sign out", leave));
+  nav.append(navButton("Password", password), btn("Sign out", leave));
   await home();
 }
 run(start);
