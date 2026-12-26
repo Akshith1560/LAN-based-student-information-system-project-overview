@@ -1053,8 +1053,10 @@ def test_print_from_later_results(live_server, school):
         for label in ("Sign in", "Open record", "View report", "Next results"):
             page.get_by_role("button", name=label, exact=True).click()
         expect(page.get_by_text("First results")).to_be_visible()
+        # Stub native print so the later page.pdf() call is not blocked by a print job.
         page.evaluate(
-            """window.addEventListener('beforeprint',()=>{window.printed=document.querySelectorAll('section:last-of-type .row').length})"""
+            """window.print=()=>{window.dispatchEvent(new Event('beforeprint'))};
+            window.addEventListener('beforeprint',()=>{window.printed=document.querySelectorAll('section:last-of-type .row').length})"""
         )
         warning = page.get_by_text("Partial results.", exact=False)
         expect(warning).to_be_visible()
