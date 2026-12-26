@@ -136,7 +136,7 @@ nav {
 }
 
 nav button {
-  min-height: 44px;
+  min-height: 46px;
   padding: 8px 13px;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -745,7 +745,7 @@ footer strong {
   }
 
   nav button {
-    min-height: 44px;
+    min-height: 46px;
     padding: 8px 12px;
   }
 
