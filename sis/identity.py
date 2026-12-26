@@ -2,6 +2,7 @@ import hashlib
 import re
 import secrets
 from datetime import timedelta
+from functools import lru_cache
 
 from django.contrib.auth.hashers import check_password, make_password
 from django.middleware.csrf import rotate_token
@@ -9,6 +10,11 @@ from django.utils import timezone
 
 from .core import Problem, dto, event, fields, page, require, string, version
 from .models import Audit, Group, Session, Staff
+
+
+@lru_cache(maxsize=1)
+def _dummy_password_hash() -> str:
+    return make_password(secrets.token_urlsafe(24))
 
 
 def username(d):
@@ -75,7 +81,7 @@ def login(r, d):
     pw = d.get("password")
     require(isinstance(pw, str) and len(pw) <= 128 and pw.isprintable())
     o = Staff.objects.select_for_update().filter(username=name).first()
-    valid = check_password(pw, o.password if o else "!")
+    valid = check_password(pw, o.password if o else _dummy_password_hash())
     now = timezone.now()
     if not (
         o is not None
