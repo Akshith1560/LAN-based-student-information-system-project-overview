@@ -136,7 +136,7 @@ nav {
 }
 
 nav button {
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 13px;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -331,8 +331,7 @@ select {
   color: var(--color-ink);
   transition:
     border-color 140ms ease,
-    box-shadow 140ms ease,
-    background 140ms ease;
+    box-shadow 140ms ease;
 }
 
 input:hover,
@@ -364,7 +363,6 @@ button {
   cursor: pointer;
   transition:
     transform 140ms ease,
-    background-color 140ms ease,
     box-shadow 140ms ease,
     border-color 140ms ease;
 }
@@ -554,7 +552,7 @@ details {
 summary {
   display: inline-flex;
   align-items: center;
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 11px;
   border-radius: 999px;
   color: var(--color-action);
@@ -747,7 +745,7 @@ footer strong {
   }
 
   nav button {
-    min-height: 42px;
+    min-height: 44px;
     padding: 8px 12px;
   }
 
