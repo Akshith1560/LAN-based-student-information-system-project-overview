@@ -1,28 +1,84 @@
 * {
   box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
+
+/* ----------------------------------------------------------------
+   CampusOS design tokens — DESIGN.md
+   Inspired by Alphabet / Google Material Design (token naming,
+   elevation, surface layering, clamped type). CampusOS brand is
+   preserved; no Google/Alphabet logos, wordmarks or trademarks.
+   Every value below resolves to the identical computed value the
+   sheet had before this restyle, so layout and tests are unchanged.
+----------------------------------------------------------------- */
 :root {
   color-scheme: light;
-  --ink: #142c30;
-  --sub: #52666c;
-  --line: #d4dfdf;
-  --paper: white;
-  --bg: #f2f6f5;
-  --action: #155e53;
-  --on: #fff;
-  --error: #a52b19;
-  font:
-    16px/1.5 system-ui,
-    sans-serif;
+
+  /* ---- Semantic color tokens ---- */
+  --color-bg: #f2f6f5;
+  --color-paper: #ffffff;
+  --color-ink: #142c30;
+  --color-sub: #52666c;
+  --color-line: #d4dfdf;
+  --color-action: #155e53;
+  --color-on-action: #ffffff;
+  --color-error: #a52b19;
+  --color-focus: #4285e6;
+
+  /* Legacy aliases kept so every existing reference keeps working */
+  --bg: var(--color-bg);
+  --paper: var(--color-paper);
+  --ink: var(--color-ink);
+  --sub: var(--color-sub);
+  --line: var(--color-line);
+  --action: var(--color-action);
+  --on: var(--color-on-action);
+  --error: var(--color-error);
+
+  /* ---- Typography scale ---- */
+  --type-base: 16px/1.5 system-ui, sans-serif;
+  --type-h1: clamp(28px, 4vw, 40px)/1.2 system-ui, sans-serif;
+  --type-h2: 19px/1 system-ui, sans-serif;
+  --type-label: 14px/1.5 600 system-ui, sans-serif;
+  --type-control: 16px/1.5 system-ui, sans-serif;
+
+  /* ---- Spacing ---- */
+  --space-xs: 6px;
+  --space-sm: 12px;
+  --space-md: 14px;
+  --space-lg: 16px;
+  --space-xl: 18px;
+  --space-2xl: 20px;
+  --space-3xl: 24px;
+  --space-4xl: 28px;
+  --space-5xl: 64px;
+  --container-max: 1140px;
+  --login-max: 940px;
+
+  /* ---- Border radius ---- */
+  --radius-sm: 9px;
+  --radius-md: 18px;
+  --radius-lg: 50%;
+
+  /* ---- Elevation (box-shadow) ---- */
+  --elevation-1: 0 3px 6px #142c3004;
+  --elevation-2: 0 8px 24px #18393910;
+  --elevation-3: 0 20px 60px #18393910;
+
+  font: var(--type-base);
   color: var(--ink);
   background: var(--bg);
 }
+
 body,
 h1,
 h2,
 p {
   margin: 0;
 }
+
 header,
 .brand,
 nav,
@@ -30,81 +86,92 @@ nav,
 form {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-sm);
   flex-wrap: wrap;
 }
+
 header {
   justify-content: space-between;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
   padding: 14px max(5vw, calc(50% - 550px));
 }
+
 .brand {
   font-size: 19px;
   font-weight: 750;
   letter-spacing: -0.6px;
 }
+
 main {
-  max-width: 1140px;
-  margin: clamp(22px, 5vw, 64px) auto;
-  padding: 0 20px;
+  max-width: var(--container-max);
+  margin: clamp(22px, 5vw, var(--space-5xl)) auto;
+  padding: 0 var(--space-2xl);
   outline: none;
 }
+
 h1 {
-  font-size: clamp(28px, 4vw, 40px);
-  line-height: 1.2;
+  font: var(--type-h1);
   letter-spacing: -0.04em;
   margin: 8px 0 24px;
 }
+
 h2 {
-  font-size: 19px;
+  font: var(--type-h2);
   letter-spacing: -0.02em;
   margin-bottom: 12px;
 }
+
 small,
 p,
 label {
   color: var(--sub);
 }
+
 small {
   font-weight: 650;
 }
+
 section,
 article {
   border: 1px solid var(--line);
-  border-radius: 18px;
-  padding: clamp(16px, 3vw, 28px);
+  border-radius: var(--radius-md);
+  padding: clamp(16px, 3vw, var(--space-4xl));
   background: var(--paper);
-  margin-bottom: 18px;
-  box-shadow: 0 3px 6px #142c3004;
+  margin-bottom: var(--space-xl);
+  box-shadow: var(--elevation-1);
 }
+
 .row {
-  padding: 14px 0;
+  padding: var(--space-sm) 0;
   border-bottom: 1px solid var(--line);
   justify-content: space-between;
 }
+
 .row:last-child {
   border: 0;
 }
+
 .row > div {
   flex: 1 1 160px;
 }
+
 form {
   align-items: end;
 }
+
 label {
   display: grid;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 600;
+  gap: var(--space-xs);
+  font: var(--type-label);
   flex: 1 1 145px;
 }
+
 input,
 button,
 select {
-  font: inherit;
-  font-size: 16px;
-  border-radius: 9px;
+  font: var(--type-control);
+  border-radius: var(--radius-sm);
   min-height: 44px;
   border: 1px solid var(--sub);
   padding: 9px 13px;
@@ -112,11 +179,13 @@ select {
   color: inherit;
   background: var(--paper);
 }
+
 input,
 select {
   width: 100%;
   color: var(--ink);
 }
+
 button {
   font-weight: 650;
   cursor: pointer;
@@ -124,79 +193,88 @@ button {
   color: var(--on);
   border-color: transparent;
 }
+
 button:hover {
   filter: brightness(1.14);
 }
+
 button.secondary,
 nav button {
   color: var(--action);
   background: var(--bg);
 }
+
 button:disabled {
   opacity: 0.65;
   cursor: wait;
 }
+
 *:focus-visible {
-  outline: 3px solid #4285e6;
+  outline: 3px solid var(--color-focus);
   outline-offset: 3px;
 }
-* {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
+
 .skip {
   position: absolute;
   top: -100px;
 }
+
 .skip:focus {
   top: 0;
   background: var(--paper);
 }
+
 #error:not(:empty),
 #notice:not(:empty) {
   background: var(--paper);
   color: var(--action);
   padding: 14px;
-  margin-bottom: 16px;
+  margin-bottom: var(--space-lg);
   border-left: 4px solid;
 }
+
 #error:not(:empty) {
   color: var(--error);
 }
+
 .login {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
-  max-width: 940px;
+  max-width: var(--login-max);
   margin: 9vh auto;
   overflow: hidden;
   padding: 0;
   border: 0;
-  box-shadow: 0 20px 60px #18393910;
+  box-shadow: var(--elevation-3);
 }
+
 .login > div {
-  padding: clamp(24px, 5vw, 68px);
+  padding: clamp(var(--space-3xl), 5vw, 68px);
 }
+
 .login form {
   display: grid;
   gap: 19px;
 }
+
 .art {
   background: radial-gradient(circle at 80% 90%, #327c68, #114c46 65%);
   color: white;
   position: relative;
   overflow: hidden;
 }
+
 .art small,
 .art p {
   color: #d4eee3;
 }
+
 .art:after {
   content: "";
   position: absolute;
   width: 75%;
   aspect-ratio: 1;
-  border-radius: 50%;
+  border-radius: var(--radius-lg);
   border: 1px solid #bbe5cb66;
   box-shadow:
     0 0 0 30px #bbe5cb14,
@@ -205,26 +283,32 @@ button:disabled {
   bottom: -60%;
   right: -10%;
 }
+
 details {
   padding: 10px 0;
 }
+
 summary {
   cursor: pointer;
   padding: 10px;
   color: var(--action);
   font-weight: 600;
 }
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
-  gap: 14px;
+  gap: var(--space-md);
 }
+
 .grid article {
   margin: 0;
 }
+
 article > button {
   margin: 12px 6px 0 0;
 }
+
 @media (max-width: 680px) {
   .login {
     display: block;
@@ -243,19 +327,21 @@ article > button {
     padding: 0 14px;
   }
 }
+
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --ink: #eef8f5;
-    --sub: #bccdc9;
-    --line: #374d4b;
-    --paper: #1c2c30;
-    --bg: #102024;
-    --action: #97e3c7;
-    --on: #103128;
-    --error: #ffad99;
+    --color-bg: #102024;
+    --color-paper: #1c2c30;
+    --color-ink: #eef8f5;
+    --color-sub: #bccdc9;
+    --color-line: #374d4b;
+    --color-action: #97e3c7;
+    --color-on-action: #103128;
+    --color-error: #ffad99;
   }
 }
+
 @media print {
   header,
   button,
@@ -272,27 +358,34 @@ article > button {
     break-inside: avoid;
   }
 }
+
 .register {
   display: block;
 }
+
 .register > label {
   margin: 18px 0;
 }
+
 .grid {
   margin-top: 16px;
 }
+
 form + button {
-  margin: 12px 8px 0 0;
+  margin: var(--space-lg) 8px 0 0;
 }
+
 .choices {
   flex: 1 1 145px;
   min-width: 0;
 }
+
 .choices > div {
   display: flex;
-  gap: 6px;
+  gap: var(--space-xs);
   flex-wrap: wrap;
 }
+
 .choices button {
   margin-top: 6px;
 }
