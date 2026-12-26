@@ -38,9 +38,9 @@ if os.environ["PGDATABASE"]=="sis_demo":
     Staff.objects.create(username="registrar",role="registrar",password=make_password(os.environ["SIS_SECRET"]))
 else:
     assert not Session.objects.exists() and not Bucket.objects.exists()
-    assert Audit.objects.filter(action="report").count()==1
-student=Student.objects.get()
-enrollment=Enrollment.objects.get()
+    assert Audit.objects.filter(action="report").count()==2
+student=Student.objects.get(admission="DEMO01")
+enrollment=Enrollment.objects.get(student=student)
 client=Client(HTTP_HOST="localhost")
 assert client.post("/api/v1/login",{"username":"registrar","password":os.environ["SIS_SECRET"]},content_type="application/json").status_code==200
 report=client.get(f"/api/v1/students/{student.pk}/report",{"enrollment":enrollment.pk}).json()
@@ -56,6 +56,9 @@ for model in (Staff, Student, Group, Enrollment, Attendance, Assessment, Score, 
 '
 }
 compare_report > "$work/before"
+DRILL_PASSWORD=$(openssl rand -hex 24)
+export DRILL_PASSWORD
+python manage.py shell --verbosity 0 -c 'from ops.milestone_journey import journey; journey()' > "$work/journey-before"
 counts > "$work/source-counts"
 archive=$(bash ops/backup.sh)
 python ops/backup_status.py
@@ -70,9 +73,7 @@ diff -u "$work/source-counts" "$work/restored-counts"
 cat "$work/restored-counts"
 PGDATABASE="$RESTORE_DB" compare_report > "$work/after"
 cmp "$work/before" "$work/after"
-elapsed=$((SECONDS-started))
-echo "Restore through reconciliation: ${elapsed}s"
-((elapsed <= 7200))
+
 echo "Report matched. Audit retained. Sessions and limits excluded."
 runtime_pass=$(openssl rand -hex 24)
 docker exec -i "$DB_CONTAINER" psql -U postgres -d "$RESTORE_DB" -v ON_ERROR_STOP=1 -v pass="$runtime_pass" << 'SQL'
@@ -88,8 +89,8 @@ client = Client(HTTP_HOST="localhost")
 assert client.get("/healthz").status_code == 200
 assert client.get("/readyz").status_code == 200
 assert client.post("/api/v1/login", {"username": "registrar", "password": os.environ["SIS_SECRET"]}, content_type="application/json").status_code == 200
-student = Student.objects.get()
-enrollment = Enrollment.objects.get()
+student = Student.objects.get(admission="DEMO01")
+enrollment = Enrollment.objects.get(student=student)
 report = client.get(f"/api/v1/students/{student.pk}/report", {"enrollment": enrollment.pk}).json()
 assert report["counts"] == {"present": 1} and report["data"][0]["points"] == "85.25"
 assert client.post("/api/v1/logout", {}, content_type="application/json").status_code == 204
@@ -106,3 +107,10 @@ for stmt in (
         pass
 '
 echo "Runtime least-privilege grants verified on restored database."
+
+PGUSER=sis_runtime PGPASSWORD="$runtime_pass" PGDATABASE="$RESTORE_DB" python manage.py shell --verbosity 0 -c 'from ops.milestone_journey import journey; journey()' > "$work/journey-after"
+cmp "$work/journey-before" "$work/journey-after"
+echo "M1-M6 API report and audit writes matched after recovery as sis_runtime."
+elapsed=$((SECONDS-started))
+echo "Restore through reconciliation: ${elapsed}s"
+((elapsed <= 7200))

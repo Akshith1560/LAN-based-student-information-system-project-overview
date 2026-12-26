@@ -73,3 +73,16 @@ Cloud verification passed 65 tests plus three benchmarks. GitHub Actions run 492
 - `ops/mutations.py` (3/3 detected), `benchmark.py` (**4 passed in 40.39s**: read p95 `15.60 ms`, login p95 `78.95 ms`, 200k-row save p95 `22.43 ms`, mixed read/write `read_p95=15.92 ms` and `write_p95=22.09 ms`, Chromium 375/1440px LCP `84`/`68 ms`), `ops/https_check.sh` (loopback Caddy TLS `200`/`401`/`403`), `ops/scan.sh` (Gitleaks `no leaks found`), `bash -n ops/*.sh`, `systemd-analyze` checks, and dependency license inventory (59 Python packages, 3 npm packages) all passed.
 
 [NOT RUN / BLOCKED] Physical school-LAN acceptance (two real laptops with WAN disconnected, local DNS/CA trust), off-host `/mnt/sis-backup` media, separate offline GPG key custody, live `systemd` timer execution, physical printing, manual screen-reader evaluation, external CodeRabbit/Endor CLI review, and school policy/privacy sign-off remain open.
+
+## 26 December 2026 · Integrated milestone build
+
+Base cb35bb3 includes the merged release-readiness and runtime updates. The six milestones share one application and database. Run the cloud build from the root in a Bash shell with Docker available.
+
+```bash
+set -euo pipefail
+bash ops/dev.sh
+source .env
+bash ops/m6.sh 2>&1 | tee ../milestones.log
+```
+
+ops/drill.sh now also runs ops/milestone_journey.py before backup and after restoring. Success requires matching complete report data and the same recorded write events under sis_runtime. See docs/OPERATIONS.md for the fixture boundaries. No production schema or client changes. Leave live LAN rollout pending hardware and operator acceptance.

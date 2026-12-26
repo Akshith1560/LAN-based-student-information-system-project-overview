@@ -174,3 +174,9 @@ Scope remains the original GitHub LAN README and one school per database. Cloud-
 |License inventory|59 Python packages in `.venv` (`Django` BSD-3-Clause, `argon2-cffi`/`gunicorn`/`whitenoise` MIT, `psycopg`/`psycopg-binary` LGPL-3.0-only, dev-only `hypothesis`/`certifi`/`pathspec` MPL-2.0 & `text-unidecode` Artistic) and 3 npm dev packages (`typescript` Apache-2.0, `prettier` MIT, `axe-core` MPL-2.0)|
 
 [NOT RUN / BLOCKED] Physical two-laptop WAN-off LAN trial, real off-host `/mnt/sis-backup` media, separate key custody, live `systemd` timer execution, physical print/screen-reader accessibility, and school authorization remain open per `docs/OPERATIONS.md`.
+
+## Integrated M1–M6 build · 2026-12-26
+
+[INSPECTED-ONLY] Base cb35bb3 includes merged PRs 7, 8 and 10. The six features exist. Remaining integration check follows synthetic records created through the staff API into the restored database and verifies the report and audit history under sis_runtime. Physical acceptance remains separate.
+
+[VERIFIED-EXECUTION] The isolated integration drill restored the original seeded scenario and the API-created scenario. Exact report and audit-write comparisons passed with sis_runtime. Standalone restore through reconciliation took 7s on synthetic data. This is a cloud functional check. Host recovery objectives and manual acceptance remain open.
