@@ -5,10 +5,20 @@ set -euo pipefail
 container=${DB_CONTAINER:-sis-postgres}
 umask 077
 archive=$(mktemp)
-trap 'unlink "$archive"' EXIT
+created=0
+cleanup() {
+ if [[ "$created" == 1 ]]; then
+  docker exec "$container" dropdb -U postgres "$RESTORE_DB" > /dev/null 2>&1 || true
+ fi
+ unlink "$archive"
+}
+trap cleanup EXIT
 cp -- "$1" "$archive"
-# Verify the entire immutable input before starting any database operations.
+# Verify the entire immutable input and its PostgreSQL archive before any DB changes.
 gpg --batch --status-fd 3 --decrypt "$archive" 3>&1 > /dev/null | grep -Fx '[GNUPG:] DECRYPTION_OKAY' > /dev/null
+gpg --batch --decrypt "$archive" | docker exec -i "$container" pg_restore --list > /dev/null
 docker exec "$container" createdb -U postgres "$RESTORE_DB"
+created=1
 gpg --batch --decrypt "$archive" | docker exec -i "$container" pg_restore --exit-on-error --single-transaction --no-owner --no-acl -U postgres -d "$RESTORE_DB"
 docker exec "$container" psql -U postgres -d "$RESTORE_DB" -v ON_ERROR_STOP=1 -c 'SELECT count(*) AS students FROM sis_student; SELECT count(*) AS attendance FROM sis_attendance; SELECT count(*) AS scores FROM sis_score;'
+created=0

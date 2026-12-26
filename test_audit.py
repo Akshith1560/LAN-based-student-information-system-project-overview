@@ -96,6 +96,14 @@ def test_readiness_missing_schema(db):
         transaction.set_rollback(True)
 
 
+def test_anonymous_lan_probes_return_only_status(db):
+    client = Client()
+    for path in ("/healthz", "/readyz"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.json() == {"status": "ok"}
+
+
 def test_bounded_class_write_queries(school):
     g = school.group
     pupils = Student.objects.bulk_create(
