@@ -4,7 +4,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import check_password, make_password
 from django.test import Client
 from django.utils import timezone
 from hypothesis import given, settings
@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 from playwright.sync_api import expect, sync_playwright
 
 from sis.core import Problem, decimal
-from sis.models import Attendance, Audit, Score, Staff, Student
+from sis.models import Attendance, Audit, Score, Session, Staff, Student
 
 
 @pytest.fixture
@@ -54,6 +54,90 @@ def test_identity(users):
     post(a, "staff/" + s["id"], {"suspend": True, "version": "2"}, 409)
     assert a.get("/api/v1/students").status_code == 403
     assert Client(enforce_csrf_checks=True).post("/api/v1/login", {}).status_code == 403
+
+
+def test_linked_account_reset_password_and_suspension_invalidate_sessions(users):
+    admin = client("admin", users)
+    temporary = secrets.token_urlsafe(18)
+    linked = post(
+        admin,
+        "staff",
+        {
+            "username": "synthetic-linked-registrar",
+            "role": "registrar",
+            "temporaryPassword": temporary,
+        },
+        201,
+    )
+    account = Staff.objects.get(pk=linked["id"])
+    assert linked["must_change"]
+    assert "password" not in linked and account.password != temporary
+    assert Audit.objects.filter(action="staff_create", target=account.pk).exists()
+
+    first = client(account.username, temporary)
+    second = client(account.username, temporary)
+    assert Session.objects.filter(staff=account).count() == 2
+    assert first.get("/api/v1/students").status_code == 403
+
+    reset_password = secrets.token_urlsafe(18)
+    post(
+        admin,
+        f"staff/{account.pk}",
+        {"version": "1", "temporaryPassword": reset_password},
+    )
+    assert not Session.objects.filter(staff=account).exists()
+    assert first.get("/api/v1/me").status_code == 401
+    assert second.get("/api/v1/me").status_code == 401
+    assert not check_password(temporary, Staff.objects.get(pk=account.pk).password)
+
+    first = client(account.username, reset_password)
+    second = client(account.username, reset_password)
+    assert first.get("/api/v1/students").status_code == 403
+    replacement = secrets.token_urlsafe(18)
+    post(first, "password", {"current": reset_password, "new": replacement}, 204)
+    assert not Session.objects.filter(staff=account).exists()
+    assert first.get("/api/v1/me").status_code == 401
+    assert second.get("/api/v1/me").status_code == 401
+
+    current = client(account.username, replacement)
+    assert current.get("/api/v1/me").status_code == 200
+    assert check_password(replacement, Staff.objects.get(pk=account.pk).password)
+    post(admin, f"staff/{account.pk}", {"version": "3", "suspend": True})
+    assert not Session.objects.filter(staff=account).exists()
+    assert current.get("/api/v1/me").status_code == 401
+    assert Audit.objects.filter(action="staff_temporaryPassword", target=account.pk).exists()
+    assert Audit.objects.filter(action="password", actor=account).exists()
+    assert Audit.objects.filter(action="staff_suspend", target=account.pk).exists()
+
+
+def test_linked_account_logout_and_revocation_are_session_scoped(users):
+    admin = client("admin", users)
+    temporary = secrets.token_urlsafe(18)
+    linked = post(
+        admin,
+        "staff",
+        {
+            "username": "synthetic-linked-teacher",
+            "role": "teacher",
+            "temporaryPassword": temporary,
+        },
+        201,
+    )
+    account = Staff.objects.get(pk=linked["id"])
+    first = client(account.username, temporary)
+    second = client(account.username, temporary)
+    assert Session.objects.filter(staff=account).count() == 2
+
+    post(first, "logout", {}, 204)
+    assert first.get("/api/v1/me").status_code == 401
+    assert second.get("/api/v1/me").status_code == 200
+    assert Session.objects.filter(staff=account).count() == 1
+
+    post(admin, f"staff/{account.pk}", {"version": "1", "suspend": True})
+    assert not Session.objects.filter(staff=account).exists()
+    assert second.get("/api/v1/me").status_code == 401
+    assert Audit.objects.filter(action="logout", actor=account).exists()
+    assert Audit.objects.filter(action="staff_suspend", target=account.pk).exists()
 
 
 def test_records(users):

@@ -89,3 +89,154 @@ def test_ops_snapshot(db, tmp_path, monkeypatch):
         < snapshot["cluster_client_connections"]
         <= snapshot["cluster_connection_limit"]
     )
+
+
+def _write_fake_tool(directory, name, source):
+    tool = directory / name
+    tool.write_text("#!/usr/bin/env python3\n" + source)
+    tool.chmod(0o700)
+    return tool
+
+
+def _recovery_test_env(tmp_path, plaintext):
+    import os
+
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    payload = tmp_path / "decrypted-payload"
+    payload.write_bytes(plaintext)
+    log = tmp_path / "docker-calls"
+    _write_fake_tool(
+        tools,
+        "gpg",
+        """import os, pathlib, sys
+args = sys.argv[1:]
+if '--status-fd' in args:
+    os.write(3, b'[GNUPG:] DECRYPTION_OKAY\\n')
+elif '--decrypt' in args:
+    sys.stdout.buffer.write(pathlib.Path(os.environ['FAKE_PLAINTEXT']).read_bytes())
+elif '--encrypt' in args:
+    output = pathlib.Path(args[args.index('--output') + 1])
+    output.write_bytes(b'FAKE-GPG\\x00' + sys.stdin.buffer.read())
+else:
+    raise SystemExit(2)
+""",
+    )
+    _write_fake_tool(
+        tools,
+        "docker",
+        """import os, pathlib, sys
+args = sys.argv[1:]
+with pathlib.Path(os.environ['FAKE_DOCKER_LOG']).open('a') as log_file:
+    log_file.write(' '.join(args) + '\\n')
+if 'pg_dump' in args:
+    sys.stdout.buffer.write(b'synthetic snapshot')
+elif 'pg_restore' in args:
+    payload = sys.stdin.buffer.read()
+    if '--list' in args:
+        raise SystemExit(0 if payload.startswith(b'valid archive') else 2)
+    raise SystemExit(2 if b'restore-failure' in payload else 0)
+elif 'psql' in args:
+    print('synthetic counts reconciled')
+""",
+    )
+    return {
+        **os.environ,
+        "PATH": str(tools) + os.pathsep + os.environ["PATH"],
+        "FAKE_PLAINTEXT": str(payload),
+        "FAKE_DOCKER_LOG": str(log),
+        "DB_CONTAINER": "sis-synthetic-test",
+        "BACKUP_DIR": str(tmp_path),
+        "RESTORE_DB": "sis_restore_synthetic_test",
+        "RECIPIENT": "A" * 40,
+    }, log
+
+
+def test_backup_publishes_private_encrypted_snapshot(tmp_path):
+    import stat
+    import subprocess
+
+    env, _ = _recovery_test_env(tmp_path, b"unused")
+    result = subprocess.run(
+        ["bash", "ops/backup.sh"], capture_output=True, text=True, env=env, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    archive = tmp_path / result.stdout.strip().split("/")[-1]
+    assert archive.read_bytes() == bytes.fromhex(
+        "46414b452d4750470073796e74686574696320736e617073686f74"
+    )
+    assert stat.S_IMODE(archive.stat().st_mode) == 0o600
+    assert not list(tmp_path.glob(".incomplete.*"))
+
+
+def test_restore_rejects_non_archive_before_creating_database(tmp_path):
+    import subprocess
+
+    env, log = _recovery_test_env(tmp_path, b"encrypted but not a PostgreSQL archive")
+    source = tmp_path / "synthetic.dump.gpg"
+    source.write_bytes(b"synthetic encrypted input")
+    result = subprocess.run(
+        ["bash", "ops/restore.sh", str(source)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert result.returncode != 0
+    calls = log.read_text().splitlines()
+    assert any("pg_restore --list" in call for call in calls)
+    assert not any(" createdb " in f" {call} " for call in calls)
+
+
+def test_restore_drops_new_database_after_restore_failure(tmp_path):
+    import subprocess
+
+    env, log = _recovery_test_env(tmp_path, b"valid archive with restore-failure")
+    source = tmp_path / "synthetic.dump.gpg"
+    source.write_bytes(b"synthetic encrypted input")
+    result = subprocess.run(
+        ["bash", "ops/restore.sh", str(source)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert result.returncode != 0
+    calls = log.read_text().splitlines()
+    preflight = next(i for i, call in enumerate(calls) if "pg_restore --list" in call)
+    createdb = next(i for i, call in enumerate(calls) if " createdb " in f" {call} ")
+    restore = next(
+        i
+        for i, call in enumerate(calls)
+        if "pg_restore --exit-on-error" in call
+    )
+    dropdb = next(i for i, call in enumerate(calls) if " dropdb " in f" {call} ")
+    assert preflight < createdb < restore < dropdb
+
+
+def test_restore_reconciles_valid_synthetic_snapshot(tmp_path):
+    import subprocess
+
+    env, log = _recovery_test_env(tmp_path, b"valid archive synthetic records")
+    source = tmp_path / "synthetic.dump.gpg"
+    source.write_bytes(b"synthetic encrypted input")
+    result = subprocess.run(
+        ["bash", "ops/restore.sh", str(source)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    calls = log.read_text().splitlines()
+    preflight = next(i for i, call in enumerate(calls) if "pg_restore --list" in call)
+    createdb = next(i for i, call in enumerate(calls) if " createdb " in f" {call} ")
+    restore = next(
+        i
+        for i, call in enumerate(calls)
+        if "pg_restore --exit-on-error" in call
+    )
+    reconcile = next(i for i, call in enumerate(calls) if " psql " in f" {call} ")
+    assert preflight < createdb < restore < reconcile
+    assert not any(" dropdb " in f" {call} " for call in calls)
+    assert "synthetic counts reconciled" in result.stdout
