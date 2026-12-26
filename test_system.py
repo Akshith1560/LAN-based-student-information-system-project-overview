@@ -105,7 +105,9 @@ def test_linked_account_reset_password_and_suspension_invalidate_sessions(users)
     post(admin, f"staff/{account.pk}", {"version": "3", "suspend": True})
     assert not Session.objects.filter(staff=account).exists()
     assert current.get("/api/v1/me").status_code == 401
-    assert Audit.objects.filter(action="staff_temporaryPassword", target=account.pk).exists()
+    assert Audit.objects.filter(
+        action="staff_temporaryPassword", target=account.pk
+    ).exists()
     assert Audit.objects.filter(action="password", actor=account).exists()
     assert Audit.objects.filter(action="staff_suspend", target=account.pk).exists()
 

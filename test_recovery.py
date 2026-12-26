@@ -206,9 +206,7 @@ def test_restore_drops_new_database_after_restore_failure(tmp_path):
     preflight = next(i for i, call in enumerate(calls) if "pg_restore --list" in call)
     createdb = next(i for i, call in enumerate(calls) if " createdb " in f" {call} ")
     restore = next(
-        i
-        for i, call in enumerate(calls)
-        if "pg_restore --exit-on-error" in call
+        i for i, call in enumerate(calls) if "pg_restore --exit-on-error" in call
     )
     dropdb = next(i for i, call in enumerate(calls) if " dropdb " in f" {call} ")
     assert preflight < createdb < restore < dropdb
@@ -232,9 +230,7 @@ def test_restore_reconciles_valid_synthetic_snapshot(tmp_path):
     preflight = next(i for i, call in enumerate(calls) if "pg_restore --list" in call)
     createdb = next(i for i, call in enumerate(calls) if " createdb " in f" {call} ")
     restore = next(
-        i
-        for i, call in enumerate(calls)
-        if "pg_restore --exit-on-error" in call
+        i for i, call in enumerate(calls) if "pg_restore --exit-on-error" in call
     )
     reconcile = next(i for i, call in enumerate(calls) if " psql " in f" {call} ")
     assert preflight < createdb < restore < reconcile
