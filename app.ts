@@ -155,11 +155,11 @@ function confirmDiscard() {
     true,
   );
 }
-async function run(fn: Task, discard = true) {
+async function run(fn: Task, discard = true, announce = true) {
   if (busy || (discard && dirty && !(await confirmDiscard()))) return;
   busy = true;
   alertBox.textContent = "";
-  notice.textContent = "Working…";
+  if (announce) notice.textContent = "Working…";
   page.inert = true;
   document.querySelectorAll("button").forEach((b) => (b.disabled = true));
   try {
@@ -172,7 +172,7 @@ async function run(fn: Task, discard = true) {
   } finally {
     page.inert = false;
     busy = false;
-    if (notice.textContent === "Working…") notice.textContent = "";
+    if (announce && notice.textContent === "Working…") notice.textContent = "";
     document.querySelectorAll("button").forEach((b) => (b.disabled = false));
   }
 }
@@ -1005,4 +1005,4 @@ async function start() {
   nav.append(navButton("Password", password), btn("Sign out", leave));
   await home();
 }
-run(start);
+run(start, false, false);

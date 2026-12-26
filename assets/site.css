@@ -173,6 +173,14 @@ main {
   outline: none;
 }
 
+body[data-session="yes"] nav {
+  min-height: 52px;
+}
+
+body[data-session="yes"] #page {
+  min-height: calc(100vh - 150px);
+}
+
 .page-heading {
   position: relative;
   display: grid;

@@ -194,3 +194,11 @@ Scope remains the original GitHub LAN README and one school per database. Cloud-
 |Other checks|Mypy 2.4.1 exited with an internal `NewSemanalDjangoPlugin` error. `ops/check.sh`/`ops/scan.sh` full cloud workflow remains unverified here; this Windows environment has no PostgreSQL or Docker and must not install tooling outside the cloud workspace.|
 
 [NOT RUN / BLOCKED] Full PostgreSQL-backed/browser regression suite, recovery suite, mypy and container-backed secret scan must be rerun in the approved Linux cloud workspace before release. This is exact local evidence, not a release sign-off.
+
+## 2026-12-26 · GitHub accessibility and layout-stability follow-up
+
+[VERIFIED-EXECUTION] GitHub Actions run `51979589755` on `11f2e8a` completed static checks and then reported `70 passed, 3 failed`: the staff-screen and keyboard accessibility tests found axe color-contrast violations while color-scheme changes animated control backgrounds; nav/disclosure hit targets were 42 px. No assertions were changed. Removing background-color transitions and setting nav/disclosure minimums to 44 px eliminated the color violations in subsequent runs.
+
+[VERIFIED-EXECUTION] Run `51985721822` on `1782502` reported `72 passed, 1 failed`; its remaining screen test measured nav buttons at `43.99999…` px against the unchanged `<44` assertion. Raising nav targets to 46 px fixed the rounding boundary. Run `51986210323` on `7fd6c2f` passed the 73 functional/browser tests, then failed the later browser lab benchmark: `test_browser_timing` measured LCP 76 ms but CLS `0.2522459` at 375 px (limit 0.1). The authenticated startup banner briefly appeared and disappeared while `me` and the role landing screen loaded.
+
+[VERIFIED-EXECUTION] Current follow-up suppresses only the transient “Working…” notice during initial boot (the connecting state and error alert remain), and reserves the authenticated nav/content shell to prevent footer movement during role-page hydration. Local TypeScript, Prettier, Ruff, Django check and `test_ops_and_identity_hardening.py` passed; browser checks reported axe 0 violations and no targets below 44 px across 130 synthetic screen/viewport/theme combinations, with 0 startup layout shifts for admin, registrar and teacher. Final GitHub Actions result after this change is pending.
