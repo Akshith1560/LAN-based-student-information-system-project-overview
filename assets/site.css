@@ -560,7 +560,7 @@ details {
 summary {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 46px;
   padding: 8px 11px;
   border-radius: 999px;
   color: var(--color-action);
