@@ -38,8 +38,22 @@
       </div>
     </main>
     <footer>
-      <span><strong>CampusOS</strong> · Student System</span
-      ><span>For staff on your school network</span>
+      <span><strong>CampusOS</strong> · For staff on your school network</span>
+      <details id="connection">
+        <summary>Check school connection</summary>
+        <div class="connection-panel">
+          <p id="connection-result" role="status" aria-live="polite">
+            Check the server and student database without sending any records.
+          </p>
+          <label for="check-rate">Repeat while this panel is open</label>
+          <select id="check-rate">
+            <option value="0">Manual only</option>
+            <option value="60">Every minute</option>
+            <option value="300">Every 5 minutes</option>
+          </select>
+          <button type="button" class="secondary" id="check-now">Check now</button>
+        </div>
+      </details>
     </footer>
   </body>
 </html>

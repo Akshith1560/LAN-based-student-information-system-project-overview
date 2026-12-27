@@ -212,3 +212,16 @@ Scope remains the original GitHub LAN README and one school per database. Cloud-
 [VERIFIED-EXECUTION] `test_ops_and_identity_hardening.py`: 4 passed. Ruff check on `test_recovery.py`, `test_system.py` and `test_audit.py` passed; `py_compile` passed for changed Python tests and touched Python modules; Django `check` reported no issues; `git diff --check` passed. Four new recovery-script regression functions passed under WSL with synthetic payloads and fake GPG/Docker process boundaries: encrypted-output publication and private mode; non-archive rejection before `createdb`; newly created DB cleanup after restore failure; successful preflight/restore/reconciliation ordering. These shims do not validate actual GPG cryptography or PostgreSQL restoration. New PostgreSQL-backed identity and anonymous-probe regression cases are present but could not execute here.
 
 [NOT RUN / BLOCKED] `pytest -q` stopped at collection because Windows Python has no `fcntl`; `test_audit.py` reported 8 passed and 35 setup errors because PostgreSQL is unreachable on localhost:5432. Docker is not installed/available, and the installed WSL Debian image has neither Django/pytest nor Docker. No packages were installed. Full PostgreSQL-backed suites, the real encrypted backup/restore drill, Django migrations/build checks, and actual Android-to-laptop connectivity remain unverified; follow `docs/OPERATIONS.md` on the supported Linux test host and physical devices.
+
+## 2026-12-27 · CampusOS LAN connection panel
+
+[INSPECTED-ONLY] The LAN application already owns the CampusOS interface.
+Reused its Django liveness and readiness views and added a /health alias.
+The footer check operates outside record forms, omits cookies and cancels
+superseded work. Its manual default avoids polling when unused. No model,
+assignment permission, audit-write or deployment topology changes.
+
+[VERIFIED-EXECUTION] TypeScript compilation, Prettier, Ruff, mypy (28 files)
+and a redacted Gitleaks scan passed. Added a narrow Chromium test for keyboard
+access, connection failures, manual recovery, timed checks and retained input.
+The standard PostgreSQL image exceeded temporary local disk capacity.

@@ -98,7 +98,7 @@ def test_readiness_missing_schema(db):
 
 def test_anonymous_lan_probes_return_only_status(db):
     client = Client()
-    for path in ("/healthz", "/readyz"):
+    for path in ("/health", "/healthz", "/readyz"):
         response = client.get(path)
         assert response.status_code == 200
         assert response.json() == {"status": "ok"}
@@ -1388,3 +1388,50 @@ def test_onboarding_error_and_print_accessibility(live_server, school):
         page.emulate_media(media="screen")
         browser.close()
     assert not violations, str(violations)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_school_connection_panel(live_server):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        page = browser.new_page(viewport={"width": 360, "height": 800})
+        page.set_default_timeout(10000)
+        page.goto(live_server.url)
+        user = page.get_by_label("Username")
+        user.fill("synthetic")
+        panel = page.locator("#connection")
+        result = panel.locator("#connection-result")
+        summary = panel.locator("summary")
+        check = panel.get_by_role("button", name="Check now")
+        seen = []
+
+        def inspect(route):
+            seen.append(route.request.all_headers())
+            route.continue_()
+
+        page.route("**/healthz", inspect)
+        summary.focus()
+        summary.press("Enter")
+        expect(result).to_contain_text("server and database ready")
+        assert len(seen) == 1 and "cookie" not in seen[0]
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        page.route("**/readyz", lambda route: route.fulfill(status=503))
+        check.click()
+        expect(result).to_contain_text("Database check failed")
+        page.route("**/healthz", lambda route: route.abort())
+        check.click()
+        expect(result).to_contain_text("Cannot reach")
+        page.unroute("**/healthz")
+        page.unroute("**/readyz")
+        page.clock.install()
+        page.route("**/healthz", inspect)
+        panel.locator("select").select_option("60")
+        page.clock.fast_forward(61000)
+        expect(result).to_contain_text("server and database ready")
+        summary.click()
+        expect(panel).not_to_have_attribute("open", "")
+        count = len(seen)
+        page.clock.fast_forward(120000)
+        assert len(seen) == count
+        expect(user).to_have_value("synthetic")
+        browser.close()

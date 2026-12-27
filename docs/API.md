@@ -31,3 +31,16 @@ The design proposed separate feature directories, SSR forms, and additional inde
 ## Complete reports in v0.1.1
 
 GET students/{id}/report with enrollment and print=1 returns all assessments for that enrollment in ID order. The response retains the usual data, period, student, counts and pagination fields with hasMore false. Omit after and limit in print mode. Invalid combinations and reports exceeding 1,000 assessments return 422 without partial data. Regular browsing stays paginated. A print request counts toward the existing report quota.
+
+### CampusOS connection checks
+
+GET /health is a compatibility alias for /healthz. Both return only
+`{"status":"ok"}` when the Django process responds. GET /readyz additionally
+checks database connectivity and the expected tables. It returns HTTP 503
+with `{"status":"unavailable"}` on a database error. Neither result confirms
+whether an earlier save succeeded.
+
+The footer checks these two stages on demand, without cookies or cached
+responses. The combined deadline is eight seconds. Optional intervals start
+after the preceding check finishes. Closing the panel or hiding the tab
+cancels outstanding work. No records, credentials or draft values are sent.

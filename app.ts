@@ -42,8 +42,82 @@ window.onoffline = () => {
   notice.textContent = "Offline. Keep this tab open to preserve edits.";
 };
 window.ononline = () => {
-  notice.textContent = "Connection restored. Check before retrying.";
+  notice.textContent =
+    "Network detected. Check the school connection before retrying.";
 };
+function connectionPanel() {
+  const panel = by<HTMLDetailsElement>("#connection");
+  const result = by("#connection-result");
+  const rate = by<HTMLSelectElement>("#check-rate");
+  const check = by<HTMLButtonElement>("#check-now");
+  let timer: number | undefined;
+  let active: AbortController | undefined;
+
+  function stop() {
+    clearTimeout(timer);
+    active?.abort();
+    active = undefined;
+    check.disabled = false;
+  }
+  function schedule() {
+    clearTimeout(timer);
+    const delay = Number(rate.value);
+    if (panel.open && !document.hidden && !active && [60, 300].includes(delay))
+      timer = window.setTimeout(run, delay * 1000);
+  }
+  async function probe(path: string, signal: AbortSignal) {
+    const response = await fetch(path, {
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      signal,
+    });
+    return response.ok && (await response.json()).status === "ok";
+  }
+  async function run() {
+    stop();
+    if (!panel.open || document.hidden) return;
+    const request = new AbortController();
+    active = request;
+    check.disabled = true;
+    result.dataset.state = "pending";
+    result.textContent = "Checking the school network…";
+    const deadline = window.setTimeout(() => request.abort(), 8000);
+    let reachable = false;
+    let ready = false;
+    try {
+      reachable = await probe("/healthz", request.signal);
+      if (reachable) ready = await probe("/readyz", request.signal);
+    } catch {
+      // The stage that failed determines the guidance below.
+    } finally {
+      clearTimeout(deadline);
+    }
+    if (active !== request) return;
+    active = undefined;
+    check.disabled = false;
+    const message = ready
+      ? "School server and database ready."
+      : reachable
+        ? "Server reachable. Database check failed. Ask the host operator for help."
+        : "Cannot reach the school server. Check the school Wi-Fi and host computer.";
+    result.dataset.state = ready ? "ok" : "error";
+    result.textContent =
+      message + " Checked at " + new Date().toLocaleTimeString() + ".";
+    schedule();
+  }
+  check.onclick = run;
+  rate.onchange = schedule;
+  panel.ontoggle = run;
+  document.addEventListener("visibilitychange", run);
+  window.addEventListener("online", run);
+  window.addEventListener("offline", () => {
+    stop();
+    result.dataset.state = "error";
+    result.textContent = "Offline. Keep this tab open to preserve edits.";
+  });
+}
+connectionPanel();
 window.onbeforeunload = (e) => {
   if (dirty) e.preventDefault();
 };
@@ -161,7 +235,9 @@ async function run(fn: Task, discard = true, announce = true) {
   alertBox.textContent = "";
   if (announce) notice.textContent = "Working…";
   page.inert = true;
-  document.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  document
+    .querySelectorAll<HTMLButtonElement>("nav button, main button")
+    .forEach((b) => (b.disabled = true));
   try {
     await fn();
   } catch (e) {
@@ -173,7 +249,9 @@ async function run(fn: Task, discard = true, announce = true) {
     page.inert = false;
     busy = false;
     if (announce && notice.textContent === "Working…") notice.textContent = "";
-    document.querySelectorAll("button").forEach((b) => (b.disabled = false));
+    document
+      .querySelectorAll<HTMLButtonElement>("nav button, main button")
+      .forEach((b) => (b.disabled = false));
   }
 }
 function btn(label: string, fn: Task, secondary = false) {

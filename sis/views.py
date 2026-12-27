@@ -221,6 +221,7 @@ def probe(r):
 urlpatterns = [
     path("", home, name="home"),
     path("login", home, name="login"),
+    path("health", probe, name="campus_health"),
     path("healthz", probe, name="health"),
     path("readyz", probe, name="readiness"),
     re_path(r"^api/v1/(?P<route>[a-z0-9/-]+)$", api, name="api"),
