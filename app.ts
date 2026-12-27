@@ -263,6 +263,7 @@ function dataTable(
   numeric = false,
 ) {
   const wrap = el("div", "", "table-wrap");
+  wrap.setAttribute("tabindex", "0");
   const table = el("table", "", "data");
   const thead = el("thead");
   const tr = el("tr");
@@ -983,33 +984,15 @@ async function register(
     p.append(el("p", "No students enrolled on this date."));
   } else {
     const key = test ? "points" : "status";
-    const table = el("table", "", "data");
-    const thead = el("thead");
-    const hrow = el("tr");
-    hrow.append(
-      headerCell("Student"),
-      headerCell("Admission"),
-      headerCell(test ? "Points" : "Status"),
-    );
-    thead.append(hrow);
-    table.append(thead);
-    const tbody = el("tbody");
-    table.append(tbody);
-    const inputs: HTMLElement[] = [];
-    for (const s of roster) {
-      const tr = el("tr");
+    const inputs = roster.map((s) => {
+      const x = el("div", "", "row");
+      const identity = el("div", s.name + " · ");
       const admission = el("span", "Admission " + s.admission);
       admission.id = "admission-" + s.enrollment;
-      admission.style.display = "block";
-      admission.style.color = "var(--sys-color-on-surface-variant)";
-      admission.style.fontSize = "13px";
-      const idCell = el("td");
-      idCell.append(el("strong", s.name!), admission);
-      tr.append(idCell);
-      tr.append(el("td", "Admission " + s.admission));
-      const valueCell = el("td");
+      identity.append(admission);
+      x.append(identity);
       if (readonly) {
-        valueCell.append(el("strong", s[key] || "Unrecorded"));
+        x.append(el("strong", s[key] || "Unrecorded"));
       } else {
         const label = field(
           s.enrollment!,
@@ -1021,17 +1004,15 @@ async function register(
         const input = label.querySelector("input,select");
         if (!input) throw Error("Missing roster control.");
         input.setAttribute("aria-describedby", admission.id);
-        valueCell.append(input);
-        inputs.push(input as HTMLElement);
+        x.append(label);
       }
-      tr.append(valueCell);
-      tbody.append(tr);
-    }
-    p.append(table);
-    if (!readonly) {
+      return x;
+    });
+    if (readonly) {
+      p.append(...inputs);
+    } else if (roster.length) {
       const f = el("form", "", "form-layout register");
-      table.remove();
-      f.append(table);
+      f.append(...inputs);
       f.append(
         field(
           "reason",

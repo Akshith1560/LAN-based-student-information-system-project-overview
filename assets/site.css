@@ -248,7 +248,7 @@ nav {
 }
 
 nav button {
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 14px;
   border: 1px solid transparent;
   border-radius: var(--sys-radius-1);
@@ -669,7 +669,7 @@ select:disabled {
 
 .login h2 {
   font-size: 22px;
-  color: #fff;
+  color: var(--sys-color-on-surface);
 }
 
 .login p {
@@ -790,7 +790,7 @@ details form {
 }
 
 .choices button {
-  min-height: 38px;
+  min-height: 44px;
   padding: 7px 12px;
 }
 
@@ -899,10 +899,11 @@ footer .foot-brand p {
   opacity: 0.85;
 }
 
-footer .foot-col h3 {
+footer .foot-col .foot-heading {
   color: var(--sys-color-on-surface);
   margin-bottom: var(--sys-space-3);
   font-size: var(--sys-type-label-large);
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -932,7 +933,17 @@ footer .foot-note {
   border-top: 1px solid var(--sys-color-outline);
   grid-column: 1 / -1;
   font-size: var(--sys-type-body-medium);
-  opacity: 0.7;
+  color: var(--sys-color-on-surface-variant);
+}
+
+@media (max-width: 760px) {
+  footer {
+    grid-template-columns: 1fr;
+  }
+  footer .foot-brand,
+  footer .foot-col {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ---- Reduced motion ---- */
