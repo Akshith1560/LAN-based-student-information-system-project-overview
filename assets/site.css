@@ -259,8 +259,8 @@ nav button {
   padding: 6px 14px;
   border: 1px solid transparent;
   border-radius: var(--sys-radius-1);
-  background: color-mix(in srgb, var(--sys-color-surface) 12%, transparent);
-  color: var(--sys-color-on-surface);
+  background: var(--sys-color-surface);
+  color: var(--sys-color-on-surface-variant);
   font-size: 14px;
   font-weight: 560;
   white-space: nowrap;
@@ -994,7 +994,7 @@ footer .foot-note {
     --sys-color-primary-container: #133a30;
     --sys-color-primary-container-hover: #164739;
     --sys-color-on-primary: #00241b;
-    --sys-color-on-primary-container: #91d7bb;
+    --sys-color-on-primary-container: #b1ead2;
 
     --sys-color-secondary: #9db0c1;
     --sys-color-secondary-container: #233341;
