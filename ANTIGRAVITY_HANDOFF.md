@@ -2,6 +2,15 @@
 
 Prepared 13 December 2026 UTC for Akshith1560/LAN-based-student-information-system-project-overview. Start here. The source archive contains the working project. The original Git base is 2e288600aa50997dc208dbd4badd41d955488031. Only README.md was tracked there. Use the M6 revision or a later revision containing this file. Physical installation is still pending.
 
+## CampusOS update · 27 December 2026 UTC
+
+CampusOS is this LAN project. Continue from `feature/campusos-lan-status`
+for the footer connection panel. The separate starter is superseded. Keep
+the existing Django app and local PostgreSQL. No Neon connection or second
+server is required. The new /health alias preserves the starter's probe URL.
+See [the project ledger](docs/PROJECT_LEDGER.md) for verification.
+The older patch instructions below apply only to historical checkouts.
+
 ## Resume without losing work
 
 1. Use a remote Linux cloud workspace with Docker. Do not install or run this project on the owner's laptop. Keep development synthetic and preserve the README. Avoid live records and external data services.

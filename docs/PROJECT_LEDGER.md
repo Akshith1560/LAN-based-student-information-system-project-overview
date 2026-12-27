@@ -225,3 +225,19 @@ assignment permission, audit-write or deployment topology changes.
 and a redacted Gitleaks scan passed. Added a narrow Chromium test for keyboard
 access, connection failures, manual recovery, timed checks and retained input.
 The standard PostgreSQL image exceeded temporary local disk capacity.
+
+[VERIFIED-EXECUTION] Local development used PostgreSQL 16 Alpine after a
+disk-capacity error with the larger image. Applied migrations and collected
+static assets. Two seed_demo runs on sis_demo produced one synthetic student.
+Gunicorn returned OK from /health, /healthz and /readyz. Three targeted
+PostgreSQL and Chromium checks passed, including 360 px layout, omitted cookies,
+database failure, unreachable host, timed recovery and preserving typed input.
+
+[VERIFIED-EXECUTION] Code revision 9b019e8 passed
+[school checks](https://github.com/Akshith1560/LAN-based-student-information-system-project-overview/actions/runs/52151448486)
+on PostgreSQL 16. All 82 tests and four benchmark checks passed. The restore
+drill, three mutation detections, loopback TLS, dependency audits, secret scan
+and systemd checks passed. No migrations or dependency updates were needed.
+
+[NOT RUN] Physical phone and school Wi-Fi checks. The readiness probe confirms
+schema reachability only. It does not confirm a prior save or test write access.
