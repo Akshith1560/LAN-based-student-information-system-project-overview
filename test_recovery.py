@@ -1,8 +1,18 @@
-import fcntl
+import importlib
 import os
 import subprocess
 
+import pytest
+
 from ops.backup_status import status
+
+try:
+    fcntl = importlib.import_module("fcntl")
+except ModuleNotFoundError:  # pragma: no cover
+    fcntl = None  # type: ignore[assignment]  # fcntl is unavailable (e.g. Windows)
+
+_flock = getattr(fcntl, "flock", None)
+_LOCK_EX = getattr(fcntl, "LOCK_EX", 0)
 
 
 def test_freshness(tmp_path):
@@ -21,9 +31,15 @@ def test_freshness(tmp_path):
     assert status(tmp_path, now + 86401) == "stale"
 
 
+@pytest.mark.skipif(
+    _flock is None,
+    reason="fcntl.flock is unavailable on this platform (e.g. Windows); "
+    "the backup mutual-exclusion assertion runs on Unix-like hosts.",
+)
 def test_backup_lock(tmp_path):
+    assert _flock is not None  # guarded by the skipif decorator above
     with (tmp_path / ".sis.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        _flock(lock, _LOCK_EX)
         result = subprocess.run(
             ["bash", "ops/backup.sh"],
             env={**os.environ, "BACKUP_DIR": str(tmp_path), "RECIPIENT": "A" * 40},
