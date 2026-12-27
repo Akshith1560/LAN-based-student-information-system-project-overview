@@ -181,6 +181,30 @@ Scope remains the original GitHub LAN README and one school per database. Cloud-
 
 [VERIFIED-EXECUTION] The isolated integration drill restored the original seeded scenario and the API-created scenario. Exact report and audit-write comparisons passed with sis_runtime. Standalone restore through reconciliation took 7s on synthetic data. This is a cloud functional check. Host recovery objectives and manual acceptance remain open.
 
+## 2026-12-26 · CampusOS full application UI redesign
+
+[VERIFIED-EXECUTION] Branch `design/alphabet-design-system` safely stashed its staged PR #10 leftovers before merging fetched `origin/main` (`ca43d7e`, which includes the Playwright `Page.printToPDF` fix `cb35bb3`). No merge to `main` and no force-push. The complete staff shell and workflow styling now covers responsive navigation, page headers, surfaces/cards, record rows, forms, feedback, reports, dark/forced-color/reduced-motion modes and accessible confirmation dialogs. CampusOS identity and same-origin/LAN data behavior remain; no dependency or paid asset/service was added.
+
+|Check|Result|
+|---|---|
+|TypeScript and formatting|`npx tsc` passed; Prettier check passed for `app.ts`, `assets/site.css` and `tsconfig.json`; Ruff check and format check passed (38 files).|
+|Django and static assets|`manage.py check` passed with no issues; migration check reported no changes and warned that PostgreSQL history could not be checked; `collectstatic --noinput` passed. A rendered `GET /` smoke returned 200 with CSP and CampusOS shell.|
+|Browser/UI|Local Chromium sign-in smoke passed 10 width/theme combinations (320, 375, 680, 681, 1440 px; light and dark): axe 0 violations, no horizontal overflow, no control below 44 px and no external requests.|
+|Tests|`test_ops_and_identity_hardening.py`: 4 passed. Combined `test_audit.py test_ops_and_identity_hardening.py test_system.py`: 18 passed, 50 database-setup errors because no PostgreSQL service is available. Full `pytest -q` stopped at collection because Windows Python lacks POSIX `fcntl` required by `test_recovery.py`.|
+|Other checks|Mypy 2.4.1 exited with an internal `NewSemanalDjangoPlugin` error. `ops/check.sh`/`ops/scan.sh` full cloud workflow remains unverified here; this Windows environment has no PostgreSQL or Docker and must not install tooling outside the cloud workspace.|
+
+[NOT RUN / BLOCKED] Full PostgreSQL-backed/browser regression suite, recovery suite, mypy and container-backed secret scan must be rerun in the approved Linux cloud workspace before release. This is exact local evidence, not a release sign-off.
+
+## 2026-12-26 · GitHub accessibility and layout-stability follow-up
+
+[VERIFIED-EXECUTION] GitHub Actions run `51979589755` on `11f2e8a` completed static checks and then reported `70 passed, 3 failed`: the staff-screen and keyboard accessibility tests found axe color-contrast violations while color-scheme changes animated control backgrounds; nav/disclosure hit targets were 42 px. No assertions were changed. Removing background-color transitions and setting nav/disclosure minimums to 44 px eliminated the color violations in subsequent runs.
+
+[VERIFIED-EXECUTION] Run `51985721822` on `1782502` reported `72 passed, 1 failed`; its remaining screen test measured nav buttons at `43.99999…` px against the unchanged `<44` assertion. Raising nav targets to 46 px fixed the rounding boundary. Run `51986210323` on `7fd6c2f` passed the 73 functional/browser tests, then failed the later browser lab benchmark: `test_browser_timing` measured LCP 76 ms but CLS `0.2522459` at 375 px (limit 0.1). The authenticated startup banner briefly appeared and disappeared while `me` and the role landing screen loaded.
+
+[VERIFIED-EXECUTION] Run `51987259391` on `a1a838e` confirmed the startup CLS repair; its only remaining failure was an expanded `<summary>` at `43.99994` px against the unchanged 44 px target assertion. Disclosure targets are now 46 px. The final follow-up suppresses only the transient “Working…” notice during initial boot (the connecting state and error alert remain), and reserves the authenticated nav/content shell to prevent footer movement during role-page hydration. Local TypeScript, Prettier, Ruff, Django check and `test_ops_and_identity_hardening.py` passed; browser checks reported axe 0 violations and no targets below 44 px across 130 synthetic screen/viewport/theme combinations, with 0 startup layout shifts for admin, registrar and teacher.
+
+[VERIFIED-EXECUTION] Final redesign head `7fe13ec40a677805854b15e0a821236d85a0944d` passed both GitHub Actions triggers: push run `51987777452` and PR run `51987781291`. The complete Linux/PostgreSQL `ops/check.sh` run reported 73 passed in 94.68s; the later verification phase passed all 4 benchmark tests in 43.99s, mutation checks, restore/runtime-grant verification, loopback TLS, secret scan (`no leaks found`) and host unit checks. Chromium timing samples: 375 px LCP 148 ms, CLS 0, longest event 16 ms, feedback 8.1 ms; 1440 px LCP 144 ms, CLS 0, longest event 40 ms, feedback 9.1 ms.
+
 ## 2026-12-26 · Recovery, identity and Android/LAN diagnostic hardening
 
 [INSPECTED-ONLY] Review found no Android-host connectivity runbook in this checkout. Existing `restore.sh` verified GPG decryption before database creation but did not validate the decrypted PostgreSQL custom archive first; a valid encrypted non-archive could leave an empty restore database. Existing session coverage did not assert the complete linked-account/reset/password-change/logout/suspension lifecycle across multiple sessions.

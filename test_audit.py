@@ -150,16 +150,14 @@ def test_unsaved_attendance_guard(live_server, school):
         page.get_by_text("Attendance", exact=True).click()
         status = page.get_by_label("Demo student · status")
         status.select_option("present")
-        prompts = []
-
-        def dismiss(dialog):
-            prompts.append(dialog.message)
-            dialog.dismiss()
-
-        page.on("dialog", dismiss)
         page.get_by_text("Show date", exact=True).click()
+        confirmation = page.get_by_role("dialog", name="Leave this page?")
+        expect(confirmation).to_be_visible()
+        expect(confirmation).to_contain_text(
+            "This page has unsaved edits. Leaving now will discard them."
+        )
+        confirmation.get_by_role("button", name="Keep editing").click()
         expect(page.locator("#notice")).to_be_empty()
-        assert prompts == ["Discard unsaved edits?"]
         expect(status).to_have_value("present")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         browser.close()
@@ -405,8 +403,10 @@ def test_registrar_large_lists(live_server, school):
         p.get_by_text("First classes", exact=True).click()
         expect(select).to_have_value(str(groups[-1].pk))
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
-        p.on("dialog", lambda dialog: dialog.accept())
         p.get_by_text("Next page", exact=True).click()
+        discard_dialog = p.get_by_role("dialog", name="Leave this page?")
+        expect(discard_dialog).to_be_visible()
+        discard_dialog.get_by_role("button", name="Discard edits").click()
         expect(p.get_by_text("View report", exact=True)).to_have_count(2)
         expect(p.get_by_text("End enrollment", exact=True)).to_have_count(2)
         p.get_by_role("button", name="Classes", exact=True).click()
@@ -1375,8 +1375,10 @@ def test_onboarding_error_and_print_accessibility(live_server, school):
         page.get_by_role("button", name="Register student", exact=True).click()
         expect(page.locator("#error")).to_contain_text("Use letters")
         check_page(page, "validation-alert")
-        page.once("dialog", lambda dialog: dialog.accept())
         page.get_by_role("button", name="Open record", exact=True).click()
+        discard_dialog = page.get_by_role("dialog", name="Leave this page?")
+        expect(discard_dialog).to_be_visible()
+        discard_dialog.get_by_role("button", name="Discard edits").click()
         page.get_by_role("button", name="View report", exact=True).click()
         page.emulate_media(media="print")
         for width in (375, 1440):
