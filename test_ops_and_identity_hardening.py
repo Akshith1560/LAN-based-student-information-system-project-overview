@@ -52,3 +52,17 @@ def test_dummy_password_hash_uses_usable_argon2_hash():
     assert dummy.startswith("argon2$")
     assert not check_password("wrong-password-attempt", dummy)
     assert _dummy_password_hash() == dummy
+
+
+def test_session_digest_is_deterministic_and_session_bound():
+    from sis.identity import digest
+
+    first = digest("sis-session-token-value")
+    second = digest("sis-session-token-value")
+    different = digest("other-sis-session-token-value")
+
+    # The same token must validate to the same session digest so cookie
+    # validation is consistent, and distinct tokens must not collide.
+    assert first == second
+    assert len(first) == 32  # SHA-256 digest
+    assert first != different
