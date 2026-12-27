@@ -93,6 +93,7 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: hidden;
 }
 
 body,
@@ -107,6 +108,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
 }
 
 button,
@@ -252,12 +254,12 @@ nav {
 }
 
 nav button {
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 45px;
+  min-width: 45px;
   padding: 6px 14px;
   border: 1px solid transparent;
   border-radius: var(--sys-radius-1);
-  background: transparent;
+  background: color-mix(in srgb, var(--sys-color-surface) 12%, transparent);
   color: var(--sys-color-on-surface);
   font-size: 14px;
   font-weight: 560;
@@ -495,8 +497,8 @@ label {
 input,
 select {
   width: 100%;
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 45px;
+  min-width: 45px;
   padding: 10px 14px;
   border: 1px solid var(--sys-color-outline);
   border-radius: var(--sys-radius-1);
@@ -532,8 +534,8 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 45px;
+  min-width: 45px;
   max-width: 100%;
   padding: 10px 18px;
   border: 1px solid transparent;
@@ -630,7 +632,7 @@ select:disabled {
   );
   border-left-color: var(--sys-color-error);
   background: var(--sys-color-error-container);
-  color: var(--sys-color-on-error);
+  color: var(--sys-color-on-error-container);
 }
 
 /* ---- Login shell ---- */
@@ -797,7 +799,7 @@ details form {
 }
 
 .choices button {
-  min-height: 44px;
+  min-height: 45px;
   padding: 7px 12px;
 }
 
@@ -1007,7 +1009,7 @@ footer .foot-note {
     --sys-color-error: #ff8a74;
     --sys-color-error-container: #3d1b15;
     --sys-color-on-error: #24100d;
-    --sys-color-on-error-container: #ffab91;
+    --sys-color-on-error-container: #ffffff;
 
     --sys-color-focus: #90bfff;
 
