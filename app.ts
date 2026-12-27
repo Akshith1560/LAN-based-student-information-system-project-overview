@@ -579,18 +579,19 @@ async function audit(after = "") {
   const events = Array.isArray(result.data) ? result.data.map(flat) : [];
   showPage("Activity log");
   const section = panel("Latest actions");
-  dataTable(
-    section,
-    ["Action", "Actor", "Occurred", "Reason", "Request ID"],
-    events.map((e) => [
+  for (const e of events)
+    row(
+      section,
       e.action + " · " + e.entity + " " + e.target,
-      "Staff " + (e.actor_id || "—"),
-      e.occurred,
-      e.reason,
-      e.request_id,
-    ]),
-    true,
-  );
+      "Staff " +
+        (e.actor_id || "—") +
+        " · " +
+        e.occurred +
+        " " +
+        e.reason +
+        " · " +
+        e.request_id,
+    );
   const next = flat(result.pagination).nextCursor;
   if (next) page.append(btn("Older events", () => audit(next)));
 }
@@ -644,19 +645,10 @@ async function students(archived = false, search: Data = {}, after = "") {
       ),
     );
   }
-  dataTable(
-    p,
-    ["Student", "Admission", "Action"],
-    results.map((s) => [
-      el("strong", s.name!),
-      "Admission " + s.admission,
-      (() => {
-        const b = btn("Open record", () => detail(s.id!));
-        b.setAttribute("aria-describedby", "student-" + s.id);
-        return b;
-      })(),
-    ]),
-  );
+  for (const s of results) {
+    const record = row(p, s.name!, "Admission " + s.admission);
+    rowAction(record, "student-" + s.id, "Open record", () => detail(s.id!));
+  }
   const next = flat(result.pagination).nextCursor;
   if (next)
     p.append(btn("Next students", () => students(archived, search, next)));
@@ -789,23 +781,14 @@ async function report(
     s.admission + " · " + e.starts + " – " + e.ends,
   );
   const a = panel("Recorded attendance");
-  dataTable(
-    a,
-    ["Status", "Students"],
-    statuses.map((k) => [k[0]!, counts[k[0]!] || "0"]),
-    true,
-  );
+  for (const k of statuses) row(a, k[0]!, counts[k[0]!] || "0");
   const p = panel("Assessments");
-  dataTable(
-    p,
-    ["Assessment", "Date", "Score / Maximum"],
-    items.map((x) => [
-      x.title!,
-      x.day!,
+  for (const x of items)
+    row(
+      p,
+      x.title + " · " + x.day,
       (x.points || "Ungraded") + " / " + x.maximum,
-    ]),
-    true,
-  );
+    );
   if (!items.length) p.append(el("p", "No assessments."));
   const next = flat(r.pagination).nextCursor;
   if (next || after) {
@@ -931,21 +914,12 @@ async function assessments(g: Data, after = "") {
     );
   const p = panel("Gradebook");
   if (!items.length) p.append(el("p", "No assessments yet."));
-  else
-    dataTable(
-      p,
-      ["Assessment", "Date", "Maximum", "Action"],
-      items.map((t) => [
-        t.title!,
-        t.day!,
-        t.maximum + " points",
-        (() => {
-          const b = btn("Scores", () => register(g, t));
-          b.setAttribute("aria-describedby", "assessment-" + t.id);
-          return b;
-        })(),
-      ]),
-      true,
+  for (const t of items)
+    rowAction(
+      row(p, t.title!, t.day + " · " + t.maximum + " points"),
+      "assessment-" + t.id,
+      "Scores",
+      () => register(g, t),
     );
   pager(after, next, (cursor) => assessments(g, cursor));
 }

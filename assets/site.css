@@ -28,18 +28,22 @@
   --sys-color-primary-container: #e6f2ee;
   --sys-color-primary-container-hover: #d2e7e1;
   --sys-color-on-primary: #ffffff;
+  --sys-color-on-primary-container: #00241b;
 
   --sys-color-secondary: #4c6272;
   --sys-color-secondary-container: #e8edf1;
   --sys-color-on-secondary: #ffffff;
+  --sys-color-on-secondary-container: #00151e;
 
   --sys-color-tertiary: #6a5a7f;
   --sys-color-tertiary-container: #efe5f7;
   --sys-color-on-tertiary: #ffffff;
+  --sys-color-on-tertiary-container: #1b072b;
 
   --sys-color-error: #b3261e;
   --sys-color-error-container: #f9deda;
   --sys-color-on-error: #ffffff;
+  --sys-color-on-error-container: #24100d;
 
   --sys-color-focus: #3576c8;
 
@@ -249,11 +253,12 @@ nav {
 
 nav button {
   min-height: 44px;
+  min-width: 44px;
   padding: 6px 14px;
   border: 1px solid transparent;
   border-radius: var(--sys-radius-1);
   background: transparent;
-  color: var(--sys-color-on-surface-variant);
+  color: var(--sys-color-on-surface);
   font-size: 14px;
   font-weight: 560;
   white-space: nowrap;
@@ -268,7 +273,7 @@ nav button:hover {
 
 nav button.is-current {
   background: var(--sys-color-primary-container);
-  color: var(--sys-color-primary);
+  color: var(--sys-color-on-primary-container);
   border-color: color-mix(
     in srgb,
     var(--sys-color-primary) 35%,
@@ -491,6 +496,7 @@ input,
 select {
   width: 100%;
   min-height: 44px;
+  min-width: 44px;
   padding: 10px 14px;
   border: 1px solid var(--sys-color-outline);
   border-radius: var(--sys-radius-1);
@@ -527,6 +533,7 @@ button {
   align-items: center;
   justify-content: center;
   min-height: 44px;
+  min-width: 44px;
   max-width: 100%;
   padding: 10px 18px;
   border: 1px solid transparent;
@@ -985,18 +992,22 @@ footer .foot-note {
     --sys-color-primary-container: #133a30;
     --sys-color-primary-container-hover: #164739;
     --sys-color-on-primary: #00241b;
+    --sys-color-on-primary-container: #91d7bb;
 
     --sys-color-secondary: #9db0c1;
     --sys-color-secondary-container: #233341;
     --sys-color-on-secondary: #00151e;
+    --sys-color-on-secondary-container: #b4c6d7;
 
     --sys-color-tertiary: #c9a9e8;
     --sys-color-tertiary-container: #34214c;
     --sys-color-on-tertiary: #1b072b;
+    --sys-color-on-tertiary-container: #e8d3ff;
 
     --sys-color-error: #ff8a74;
     --sys-color-error-container: #3d1b15;
     --sys-color-on-error: #24100d;
+    --sys-color-on-error-container: #ffab91;
 
     --sys-color-focus: #90bfff;
 
