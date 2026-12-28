@@ -40,7 +40,7 @@
   --sys-color-on-tertiary: #ffffff;
   --sys-color-on-tertiary-container: #1b072b;
 
-  --sys-color-error: #b3261e;
+  --sys-color-error: #7a1c1c;
   --sys-color-error-container: #f9deda;
   --sys-color-on-error: #ffffff;
   --sys-color-on-error-container: #24100d;
@@ -259,8 +259,8 @@ nav button {
   padding: 6px 14px;
   border: 1px solid transparent;
   border-radius: var(--sys-radius-1);
-  background: var(--sys-color-surface);
-  color: var(--sys-color-on-surface-variant);
+  background: var(--sys-color-surface) !important;
+  color: var(--sys-color-on-surface-variant) !important;
   font-size: 14px;
   font-weight: 560;
   white-space: nowrap;
@@ -276,11 +276,7 @@ nav button:hover {
 nav button.is-current {
   background: var(--sys-color-primary-container);
   color: var(--sys-color-on-primary-container);
-  border-color: color-mix(
-    in srgb,
-    var(--sys-color-primary) 35%,
-    var(--sys-color-outline)
-  );
+  border: 1px solid var(--sys-color-primary-container);
 }
 
 nav button.is-current:hover {
@@ -555,11 +551,7 @@ button {
 }
 
 button:hover {
-  background: color-mix(
-    in srgb,
-    var(--sys-color-primary) 88%,
-    var(--sys-color-surface)
-  );
+  background: var(--sys-color-primary-container-hover);
   box-shadow: 0 3px 9px #1f6f5b24;
   transform: translateY(-1px);
 }
@@ -572,15 +564,11 @@ button:active {
 button.secondary {
   border-color: var(--sys-color-outline);
   background: var(--sys-color-surface);
-  color: var(--sys-color-primary);
+  color: var(--sys-color-on-surface);
 }
 
 button.secondary:hover {
-  border-color: color-mix(
-    in srgb,
-    var(--sys-color-primary) 35%,
-    var(--sys-color-outline)
-  );
+  border-color: var(--sys-color-primary-container);
   background: var(--sys-color-primary-container);
   box-shadow: none;
 }
@@ -591,7 +579,7 @@ button.danger {
 }
 
 button.danger:hover {
-  background: color-mix(in srgb, var(--sys-color-error) 84%, #000);
+  background: #5a1515;
 }
 
 button:disabled,
@@ -1039,13 +1027,13 @@ footer .foot-note {
   }
 
   nav button {
-    background: var(--sys-color-surface);
-    color: var(--sys-color-on-surface-variant);
+    background: var(--sys-color-surface) !important;
+    color: var(--sys-color-on-surface-variant) !important;
   }
 
   nav button.is-current {
-    background: var(--sys-color-primary-container);
-    color: var(--sys-color-on-primary-container);
+    background: var(--sys-color-primary-container) !important;
+    color: var(--sys-color-on-primary-container) !important;
   }
 
   button:hover {
