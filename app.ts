@@ -247,6 +247,53 @@ function row(parent: HTMLElement, title: string, sub = "") {
   parent.append(x);
   return x;
 }
+function cell(text: string, cls = ""): HTMLTableCellElement {
+  const c = el("td", text, cls);
+  return c;
+}
+function headerCell(text: string): HTMLTableCellElement {
+  const c = el("th", text);
+  c.setAttribute("scope", "col");
+  return c;
+}
+function dataTable(
+  parent: HTMLElement,
+  headers: string[],
+  rows: Array<Array<unknown>>,
+  numeric = false,
+) {
+  const wrap = el("div", "", "table-wrap");
+  wrap.setAttribute("tabindex", "0");
+  const table = el("table", "", "data");
+  const thead = el("thead");
+  const tr = el("tr");
+  for (const h of headers) tr.append(headerCell(h));
+  thead.append(tr);
+  table.append(thead);
+  const tbody = el("tbody");
+  for (const rowCells of rows) {
+    const tr = el("tr");
+    for (const c of rowCells) {
+      let td: HTMLTableCellElement;
+      if (typeof c === "string") {
+        td = cell(c);
+        if (numeric) td.setAttribute("numeric", "");
+      } else if (c instanceof HTMLElement) {
+        td = el("td");
+        td.append(c);
+      } else {
+        td = cell(String(c ?? ""));
+        if (numeric) td.setAttribute("numeric", "");
+      }
+      tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  table.append(tbody);
+  wrap.append(table);
+  parent.append(wrap);
+  return table;
+}
 function describeControls(container: HTMLElement, ids: string) {
   for (const control of container.querySelectorAll(
     "button, summary, select, input",
@@ -907,38 +954,40 @@ async function register(
       (d) => register(g, undefined, d.day),
     );
   const p = panel(test ? "Scores out of " + test.maximum : "Students");
-  if (!roster.length) p.append(el("p", "No students enrolled on this date."));
-  const key = test ? "points" : "status";
-  const inputs = roster.map((s) => {
-    const x = el("div", "", "row");
-    const identity = el("div", s.name + " · ");
-    const admission = el("span", "Admission " + s.admission);
-    admission.id = "admission-" + s.enrollment;
-    identity.append(admission);
-    x.append(identity);
-    if (readonly) x.append(el("strong", s[key] || "Unrecorded"));
-    else {
-      const label = field(
-        s.enrollment!,
-        s.name + " · " + key,
-        test ? "number" : statuses,
-        s[key],
-        false,
-      );
-      const input = label.querySelector("input,select");
-      if (!input) throw Error("Missing roster control.");
-      input.setAttribute("aria-describedby", admission.id);
-      x.append(label);
-    }
-    return x;
-  });
-  if (readonly) p.append(...inputs);
-  else if (roster.length) {
-    const f = form(
-      p,
-      "Save changes",
-      [
-        ...inputs,
+  if (!roster.length) {
+    p.append(el("p", "No students enrolled on this date."));
+  } else {
+    const key = test ? "points" : "status";
+    const inputs = roster.map((s) => {
+      const x = el("div", "", "row");
+      const identity = el("div", s.name + " · ");
+      const admission = el("span", "Admission " + s.admission);
+      admission.id = "admission-" + s.enrollment;
+      identity.append(admission);
+      x.append(identity);
+      if (readonly) {
+        x.append(el("strong", s[key] || "Unrecorded"));
+      } else {
+        const label = field(
+          s.enrollment!,
+          s.name + " · " + key,
+          test ? "number" : statuses,
+          s[key],
+          false,
+        );
+        const input = label.querySelector("input,select");
+        if (!input) throw Error("Missing roster control.");
+        input.setAttribute("aria-describedby", admission.id);
+        x.append(label);
+      }
+      return x;
+    });
+    if (readonly) {
+      p.append(...inputs);
+    } else if (roster.length) {
+      const f = el("form", "", "form-layout register");
+      f.append(...inputs);
+      f.append(
         field(
           "reason",
           "Reason for corrections",
@@ -950,26 +999,44 @@ async function register(
           "",
           false,
         ),
-      ],
-      async (d) => {
-        const rows = roster
-          .filter((s) => d[s.enrollment!] !== s[key])
-          .map((s) => ({
-            enrollment: s.enrollment,
-            version: s.version,
-            [key]: d[s.enrollment!],
-            reason: d.reason,
-          }));
-        if (!rows.length) {
-          notice.textContent = "No changes.";
-          return;
-        }
-        await api(path, { day: test ? undefined : date, rows });
-        done();
-        await register(g, test, date, after);
-      },
-    );
-    f.className = "register";
+        el("button", "Save changes"),
+      );
+      f.oninput = () => {
+        dirty = true;
+        drafts.add(f);
+      };
+      f.onsubmit = (e) => {
+        e.preventDefault();
+        const data = Object.fromEntries(
+          Array.from(new FormData(f), ([k, v]) => [k, String(v)]),
+        );
+        run(
+          () => {
+            const rows = roster
+              .filter((s) => data[s.enrollment!] !== s[key])
+              .map((s) => ({
+                enrollment: s.enrollment,
+                version: s.version,
+                [key]: data[s.enrollment!],
+                reason: data.reason,
+              }));
+            if (!rows.length) {
+              notice.textContent = "No changes.";
+              return;
+            }
+            return api(path, {
+              day: test ? undefined : date,
+              rows,
+            }).then(() => {
+              done();
+              return register(g, test, date, after);
+            });
+          },
+          Array.from(drafts).some((form) => form !== f),
+        );
+      };
+      p.append(f);
+    }
   }
   const next = flat(response.pagination).nextCursor;
   if (next) page.append(btn("Next page", () => register(g, test, date, next)));
