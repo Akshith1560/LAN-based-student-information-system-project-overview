@@ -22,14 +22,14 @@ def test_backup_status_tolerates_vanished_file_during_stat(tmp_path, monkeypatch
     now = 100000
     vanished = tmp_path / "sis-20250101T010000Z.dump.gpg"
     vanished.write_bytes(b"sample")
-    original_stat = Path.stat
+    original_lstat = Path.lstat
 
-    def flaky_stat(self, *args, **kwargs):
+    def flaky_lstat(self, *args, **kwargs):
         if self == vanished:
             raise FileNotFoundError("rotated mid-scan")
-        return original_stat(self, *args, **kwargs)
+        return original_lstat(self, *args, **kwargs)
 
-    monkeypatch.setattr(Path, "stat", flaky_stat)
+    monkeypatch.setattr(Path, "lstat", flaky_lstat)
     assert status(tmp_path, now) == "missing"
 
 
