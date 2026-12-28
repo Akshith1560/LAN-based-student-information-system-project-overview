@@ -259,8 +259,8 @@ nav button {
   padding: 6px 14px;
   border: 1px solid transparent;
   border-radius: var(--sys-radius-1);
-  background: #ffffff;
-  color: #374151;
+  background: #ffffff !important;
+  color: #374151 !important;
   font-size: 14px;
   font-weight: 560;
   white-space: nowrap;
@@ -1039,8 +1039,8 @@ footer .foot-note {
   }
 
   nav button {
-    background: #13181a;
-    color: #b4b7b9;
+    background: #13181a !important;
+    color: #b4b7b9 !important;
   }
 
   nav button.is-current {
