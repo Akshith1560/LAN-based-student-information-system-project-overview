@@ -532,7 +532,7 @@ async function staff(after = "") {
       a.role +
         (a.active === "false"
           ? " · Suspended"
-          : a.must_change
+          : a.must_change === "true"
             ? " · Password change required"
             : ""),
     );
@@ -673,7 +673,7 @@ async function detail(id: string, after = "") {
     btn(
       s.archived === "true" ? "Restore student" : "Archive student",
       async () => {
-        const archiving = s.archived === "false";
+        const archiving = s.archived !== "true";
         if (
           await confirmAction(
             archiving ? "Archive student?" : "Restore student?",

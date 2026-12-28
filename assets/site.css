@@ -259,8 +259,8 @@ nav button {
   padding: 6px 14px;
   border: 1px solid transparent;
   border-radius: var(--sys-radius-1);
-  background: #ffffff !important;
-  color: #1a1d1e !important;
+  background: var(--sys-color-surface);
+  color: var(--sys-color-on-surface-variant);
   font-size: 14px;
   font-weight: 560;
   white-space: nowrap;
@@ -269,18 +269,22 @@ nav button {
 }
 
 nav button:hover {
-  background: #e6f2ee;
-  color: #1a1d1e;
+  background: var(--sys-color-surface-container);
+  color: var(--sys-color-on-surface);
 }
 
 nav button.is-current {
-  background: #e6f2ee !important;
-  color: #00241b !important;
-  border: 1px solid #e6f2ee;
+  background: var(--sys-color-primary-container);
+  color: var(--sys-color-on-primary-container);
+  border-color: color-mix(
+    in srgb,
+    var(--sys-color-primary) 35%,
+    var(--sys-color-outline)
+  );
 }
 
 nav button.is-current:hover {
-  background: #d2e7e1;
+  background: var(--sys-color-primary-container-hover);
 }
 
 nav button[aria-current="page"] {
@@ -393,7 +397,7 @@ body[data-session="yes"] main {
 
 .grid article.is-tonal-primary {
   background: var(--sys-color-primary-container);
-  color: var(--sys-color-on-primary);
+  color: var(--sys-color-on-primary-container);
 }
 
 .grid article h2 {
@@ -536,22 +540,30 @@ button {
   padding: 10px 18px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: #1f6f5b !important;
-  color: #ffffff !important;
+  background: var(--sys-color-primary);
+  color: var(--sys-color-on-primary);
   font-size: 14px;
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
   cursor: pointer;
+  /*
+   * Do not transition `background`: theme and active-state changes must be
+   * atomic so contrast is never sampled between mismatched background and
+   * foreground colors (e.g. light text over a mid-transition background).
+   */
   transition:
     transform 140ms ease,
     box-shadow 140ms ease,
-    border-color 140ms ease,
-    background 140ms ease;
+    border-color 140ms ease;
 }
 
 button:hover {
-  background: var(--sys-color-primary-container-hover);
+  background: color-mix(
+    in srgb,
+    var(--sys-color-primary) 88%,
+    var(--sys-color-surface)
+  );
   box-shadow: 0 3px 9px #1f6f5b24;
   transform: translateY(-1px);
 }
@@ -562,24 +574,28 @@ button:active {
 }
 
 button.secondary {
-  border-color: var(--sys-color-outline) !important;
-  background: #ffffff !important;
-  color: #1a1d1e !important;
+  border-color: var(--sys-color-outline);
+  background: var(--sys-color-surface);
+  color: var(--sys-color-primary);
 }
 
 button.secondary:hover {
-  border-color: #d7d9da !important;
-  background: #e6f2ee !important;
+  border-color: color-mix(
+    in srgb,
+    var(--sys-color-primary) 35%,
+    var(--sys-color-outline)
+  );
+  background: var(--sys-color-primary-container);
   box-shadow: none;
 }
 
 button.danger {
-  background: #b3261e !important;
-  color: #ffffff !important;
+  background: var(--sys-color-error);
+  color: var(--sys-color-on-error);
 }
 
 button.danger:hover {
-  background: #7a1c1c !important;
+  background: color-mix(in srgb, var(--sys-color-error) 84%, #000);
 }
 
 button:disabled,
@@ -1019,40 +1035,6 @@ footer .foot-note {
 
   header .brand svg {
     filter: drop-shadow(0 2px 4px #00000044);
-  }
-
-  nav button:last-child,
-  button.secondary {
-    background: var(--sys-color-surface);
-  }
-
-  nav button {
-    background: #13181a !important;
-    color: #ffffff !important;
-  }
-
-  nav button.is-current {
-    background: #133a30 !important;
-    color: #b1ead2 !important;
-  }
-
-  button {
-    background: #5ec9a6 !important;
-    color: #00241b !important;
-  }
-
-  button:hover {
-    background: #b1ead2 !important;
-  }
-
-  button.secondary {
-    background: #ffffff !important;
-    color: #00241b !important;
-  }
-
-  button.danger {
-    background: #ff8a74 !important;
-    color: #24100d !important;
   }
 
   .art {
