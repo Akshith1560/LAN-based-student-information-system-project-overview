@@ -259,8 +259,8 @@ nav button {
   padding: 6px 14px;
   border: 1px solid transparent;
   border-radius: var(--sys-radius-1);
-  background: var(--sys-color-surface) !important;
-  color: var(--sys-color-on-surface-variant) !important;
+  background: #ffffff !important;
+  color: #1a1d1e !important;
   font-size: 14px;
   font-weight: 560;
   white-space: nowrap;
@@ -269,18 +269,18 @@ nav button {
 }
 
 nav button:hover {
-  background: var(--sys-color-surface-container);
-  color: var(--sys-color-on-surface);
+  background: #e6f2ee;
+  color: #1a1d1e;
 }
 
 nav button.is-current {
-  background: var(--sys-color-primary-container);
-  color: var(--sys-color-on-primary-container);
-  border: 1px solid var(--sys-color-primary-container);
+  background: #e6f2ee !important;
+  color: #00241b !important;
+  border: 1px solid #e6f2ee;
 }
 
 nav button.is-current:hover {
-  background: var(--sys-color-primary-container-hover);
+  background: #d2e7e1;
 }
 
 nav button[aria-current="page"] {
@@ -1027,17 +1027,21 @@ footer .foot-note {
   }
 
   nav button {
-    background: var(--sys-color-surface) !important;
-    color: var(--sys-color-on-surface-variant) !important;
+    background: #13181a !important;
+    color: #ffffff !important;
   }
 
   nav button.is-current {
-    background: var(--sys-color-primary-container) !important;
-    color: var(--sys-color-on-primary-container) !important;
+    background: #133a30 !important;
+    color: #b1ead2 !important;
   }
 
   button:hover {
     background: var(--sys-color-primary-container-hover);
+  }
+
+  button.secondary {
+    color: #ffffff;
   }
 
   button.danger {
