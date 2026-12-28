@@ -301,6 +301,11 @@ main {
 }
 
 body[data-session="yes"] main {
+  /*
+   * Reserve the viewport below the header while the async page loads so the
+   * footer starts below the fold instead of being pushed down after render.
+   */
+  min-height: calc(100vh - var(--sys-header-height));
   padding-top: clamp(20px, 3vh, 48px);
 }
 
