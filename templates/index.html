@@ -11,6 +11,37 @@
     />
     <link rel="icon" href="/assets/book.svg" />
     <link rel="stylesheet" href="/assets/site.css" />
+    <style>
+      button,
+      nav button,
+      button.secondary,
+      button.danger,
+      .is-current,
+      button[data-section],
+      form > button,
+      section > button {
+        background: #1f6f5b !important;
+        color: #ffffff !important;
+        border-color: transparent !important;
+      }
+      nav button {
+        background: #ffffff !important;
+        color: #1a1d1e !important;
+      }
+      nav button.is-current,
+      .is-current {
+        background: #e6f2ee !important;
+        color: #00241b !important;
+      }
+      button.secondary {
+        background: #ffffff !important;
+        color: #1a1d1e !important;
+      }
+      button.danger {
+        background: #b3261e !important;
+        color: #ffffff !important;
+      }
+    </style>
     <script defer src="/assets/app.js"></script>
   </head>
   <body data-session="{{ session }}" data-today="{{ today }}">
