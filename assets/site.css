@@ -562,24 +562,24 @@ button:active {
 }
 
 button.secondary {
-  border-color: var(--sys-color-outline);
-  background: var(--sys-color-surface);
-  color: var(--sys-color-on-surface);
+  border-color: var(--sys-color-outline) !important;
+  background: #ffffff !important;
+  color: #1a1d1e !important;
 }
 
 button.secondary:hover {
-  border-color: var(--sys-color-primary-container);
-  background: var(--sys-color-primary-container);
+  border-color: #d7d9da !important;
+  background: #e6f2ee !important;
   box-shadow: none;
 }
 
 button.danger {
-  background: var(--sys-color-error);
-  color: var(--sys-color-on-error);
+  background: #b3261e !important;
+  color: #ffffff !important;
 }
 
 button.danger:hover {
-  background: #5a1515;
+  background: #7a1c1c !important;
 }
 
 button:disabled,
@@ -1036,16 +1036,23 @@ footer .foot-note {
     color: #b1ead2 !important;
   }
 
+  button {
+    background: #5ec9a6 !important;
+    color: #00241b !important;
+  }
+
   button:hover {
-    background: var(--sys-color-primary-container-hover);
+    background: #b1ead2 !important;
   }
 
   button.secondary {
-    color: #ffffff;
+    background: #ffffff !important;
+    color: #00241b !important;
   }
 
   button.danger {
-    color: #24100d;
+    background: #ff8a74 !important;
+    color: #24100d !important;
   }
 
   .art {
