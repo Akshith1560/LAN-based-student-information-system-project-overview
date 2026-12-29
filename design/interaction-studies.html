@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LAN-based-student-information-system-project-overview · Interaction studies</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(16px,4vw,68px);max-width:1320px;background:radial-gradient(ellipse at 78% 12%,#273a44,transparent 39%),#0b0f12;color:#f3f6f8;font:16px/1.5 system-ui;--accent:#98c7ff}
+header,main{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:center}
+header>div,canvas{grid-column:span 6}
+canvas{width:100%;touch-action:pan-y;cursor:ew-resize}
+h1{font-size:clamp(38px,6vw,85px);letter-spacing:-.06em;line-height:.99;margin:.35em 0}
+small{letter-spacing:.13em;text-transform:uppercase;color:var(--accent);overflow-wrap:anywhere}
+p,output{color:#c1ced6}main{align-items:stretch}
+section{grid-column:span 4;border-radius:26px;border:1px solid #ffffff24;padding:22px;background:linear-gradient(140deg,#ffffff10,#ffffff03);backdrop-filter:blur(14px);box-shadow:inset 0 1px #fff2;min-height:186px}
+h2{font-size:19px;font-weight:550;margin:0 0 20px}
+button,input{font:inherit;color:inherit;padding:10px 14px;border:1px solid #ffffff38;background:#ffffff0e;border-radius:24px;cursor:pointer;min-height:44px;max-width:100%;transition:.32s cubic-bezier(.2,.9,.27,1.32)}
+input{width:9em;letter-spacing:.15em;cursor:text}
+button:hover{background:#ffffff26}button:active{scale:.94}
+#rating button{padding-inline:9px}button[aria-pressed=true],button.chosen{background:var(--accent);color:#101518}
+:focus-visible{outline:3px solid white;outline-offset:3px}
+output{display:block;margin-top:12px;font-size:14px}
+.row{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#blocks{display:flex;gap:6px;perspective:480px;margin:16px 0}
+#blocks i{width:24px;height:34px;background:#879299;border-radius:6px;transform-origin:bottom right}
+#blocks i.fall{transform:rotate(76deg);background:var(--accent)}
+#blocks i.stop{background:#ff716b}
+#reaction button:hover{translate:0 -8px;scale:1.12}
+#unlock:before{content:'◎';display:inline-block;margin-right:8px;transition:.4s}
+#unlock[aria-pressed=true]:before{transform:rotate(180deg) scale(1.35)}
+#call[aria-pressed=true]{padding-inline:26px}
+#split button:hover{flex-grow:1}
+progress{display:block;margin-top:16px;accent-color:var(--accent);max-width:100%}
+#tabs{position:relative;isolation:isolate;width:fit-content;gap:0;background:#0004;border-radius:24px}
+#tabs button{border:0;background:none;padding-inline:10px}
+#tabs:before{content:'';position:absolute;inset:0 auto 0 0;width:50%;border-radius:24px;background:var(--accent);z-index:-1;transition:.4s cubic-bezier(.18,.89,.29,1.19)}
+#tabs:has(button:last-child[aria-pressed=true]):before{translate:100%}
+#tabs button{width:50%}#tabs{width:min(100%,210px)}
+@media(max-width:1000px){section{grid-column:span 6}}
+@media(max-width:680px){section,header>div,canvas{grid-column:span 12}}
+@media(prefers-reduced-motion:reduce){*,*:before{transition:none!important;animation:none!important}}
+</style>
+<header><div><small>LAN-based-student-information-system-project-overview / Design studies</small><h1>Light in<br>motion.</h1>
+<p>Drag the sculpture or use the arrow keys to turn it. These are local simulations. Use sample data only.</p>
+<div class="row" id="tabs"><button aria-pressed="true">Orbit</button><button aria-pressed="false">Helix</button></div></div>
+<canvas width="860" height="600" tabindex="0" aria-label="Interactive 3D sculpture. Left and right arrows rotate."></canvas></header>
+<main>
+<section><h2>01 · Domino verification</h2><form class="row"><input aria-label="Demo code" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="123456"><button>Check</button></form><div id="blocks" aria-hidden="true"></div><output>Try 123456 or six other digits.</output></section>
+<section><h2>02 · Reaction dock</h2><div class="row" id="reaction"></div><output>Choose a reaction</output></section>
+<section><h2>03 · Unlock preview</h2><button id="unlock" aria-pressed="false">Locked</button><output>Simulation only · No camera access</output></section>
+<section><h2>04 · Liquid rating</h2><div class="row" id="rating"></div><output>Rate this study</output></section>
+<section><h2>05 · Split confirmation</h2><div class="row" id="split"><button>Cancel</button><button>Confirm</button></div><output>Keep this version?</output></section>
+<section><h2>06 · Live download</h2><button id="download">Export sculpture</button><progress max="100" value="0" aria-label="Export progress"></progress><output>PNG · Local export</output></section>
+<section><h2>07 · Magnetic save</h2><button id="save" aria-pressed="false">Save</button><output>Session preview</output></section>
+<section><h2>08 · Dynamic call</h2><button id="call" aria-pressed="false">Start demo</button><output>Idle</output></section>
+<section><h2>09 · OTP fusion</h2><div class="row" id="fusion"></div><output>Run the domino check to combine the digits.</output></section>
+</main>
+<script>
+const $=s=>document.querySelector(s), motion=matchMedia('(prefers-reduced-motion: reduce)')
+const say=(el,msg)=>el.closest('section').querySelector('output').textContent=msg
+const canvas=$('canvas'),ctx=canvas.getContext('2d')
+let yaw=.4,helix=false
+function draw(){
+ const beads=[]
+ for(let j=0;j<3;j++) for(let i=0;i<180;i++){
+  const a=i*Math.PI/90+j*2*Math.PI/3,b=i/180*3.2-1.6
+  const x=Math.cos(a)*1.36,y=helix?b:Math.sin(a)*1.36*Math.cos(j*1.04),z=helix?Math.sin(a):Math.sin(a)*1.36*Math.sin(j*1.04)
+  const depth=z*Math.cos(yaw)-x*Math.sin(yaw),k=810/(6-depth)
+  beads.push([depth,430+(x*Math.cos(yaw)+z*Math.sin(yaw))*k,300+(y*.79-depth*.33)*k,k*.094])
+ }
+ ctx.clearRect(0,0,860,600)
+ for(const [z,x,y,r] of beads.sort((a,b)=>a[0]-b[0])){
+  const g=ctx.createRadialGradient(x-r*.35,y-r*.45,0,x,y,r)
+  g.addColorStop(0,'#fff');g.addColorStop(.39,'#98c7ff');g.addColorStop(.83,'#172631');g.addColorStop(1,'#97aab4')
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()
+ }
+}
+draw()
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId)
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){yaw+=e.movementX*.012;draw()}}
+canvas.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();yaw+=e.key==='ArrowLeft'?-.2:.2;draw()}}
+$('#tabs').onclick=e=>{if(e.target.tagName!=='BUTTON')return
+ helix=e.target.textContent==='Helix'
+ for(const b of $('#tabs').children)b.setAttribute('aria-pressed',String(b===e.target))
+ draw()}
+function check(code){return !/^[0-9]{6}$/.test(code)?'Enter six digits':code==='123456'?'Verified':'Try again'}
+const form=$('form'),blocks=$('#blocks'),fusion=$('#fusion')
+function reset(){
+ blocks.replaceChildren();fusion.replaceChildren()
+ for(let i=0;i<6;i++)blocks.append(document.createElement('i'))
+ say(fusion,'Waiting for a sample code');say(form,'Try 123456 or six other digits.')
+}
+reset();form.oninput=reset
+form.onsubmit=e=>{
+ e.preventDefault();reset()
+ const result=check($('input').value),ok=result==='Verified'
+ say(form,result)
+ if(result==='Enter six digits')return
+ Array.from(blocks.children).forEach((tile,i)=>{
+  if(!ok&&i>1)return
+  tile.className=!ok&&i===1?'stop':'fall'
+  if(!motion.matches&&tile.className==='fall')tile.animate([{transform:'rotate(0deg)'},{transform:'rotate(76deg)'}],{duration:280,delay:i*115,fill:'backwards'})
+ })
+ say(fusion,ok?'Combined · Verified':'Fusion paused')
+ for(let i=0;i<6;i++){
+  const bead=document.createElement('span');bead.textContent='●';bead.style.color='#98c7ff';fusion.append(bead)
+  if(ok){bead.style.transform='translateX('+((2.5-i)*10)+'px)'
+   if(!motion.matches)bead.animate([{transform:'none'},{transform:bead.style.transform}],{duration:500,fill:'backwards'})}
+ }
+}
+function choices(id,labels){
+ const row=$(id)
+ labels.forEach((label,i)=>{
+  const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed','false')
+  b.onclick=()=>{Array.from(row.children).forEach((item,n)=>item.setAttribute('aria-pressed',String(id==='#rating'?n<=i:n===i)))
+   say(row,id==='#rating'?label+' of 5':label)}
+  row.append(b)
+ })
+}
+choices('#rating',['1','2','3','4','5']);choices('#reaction',['Like','Love','Wow'])
+$('#split').onclick=e=>{if(e.target.tagName==='BUTTON')say(e.target,e.target.textContent==='Confirm'?'Confirmed':'Cancelled')}
+let timer
+for(const [id,on,off] of [['unlock','Unlocked','Locked'],['save','Saved','Save'],['call','End demo','Start demo']]){
+ const b=$('#'+id)
+ b.onclick=()=>{
+  const active=b.getAttribute('aria-pressed')!=='true'
+  b.setAttribute('aria-pressed',String(active));b.textContent=active?on:off
+  if(id==='call'){
+   clearInterval(timer);say(b,active?'Connected · 0s':'Ended')
+   const start=Date.now()
+   if(active)timer=setInterval(()=>say(b,'Connected · '+Math.floor((Date.now()-start)/1000)+'s'),1000)
+  }
+ }
+}
+const save=$('#save')
+save.onpointermove=e=>{if(!motion.matches&&e.pointerType==='mouse')save.style.translate=(e.offsetX-save.offsetWidth/2)*.2+'px '+(e.offsetY-save.offsetHeight/2)*.2+'px'}
+save.onpointerleave=()=>save.style.translate=''
+const download=$('#download')
+download.onclick=()=>{
+ const progress=$('progress');progress.removeAttribute('value');download.disabled=true;say(download,'Encoding PNG…')
+ canvas.toBlob(blob=>{
+  download.disabled=false;progress.value=blob?100:0
+  if(!blob){say(download,'Export failed. Retry.');return}
+  const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='sculpture.png';link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);say(download,'PNG created')
+ })
+}
+</script></html>
