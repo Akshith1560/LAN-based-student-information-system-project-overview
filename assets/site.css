@@ -1123,47 +1123,27 @@ footer .foot-note {
   }
 }
 
-/* Control feedback and progressive entry. Keep every item visible without motion. */
 :where(button, a[href], [role="tab"], input, select, textarea):focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 4px;
 }
-@media (prefers-reduced-motion: no-preference) {
-  :where(button:enabled, a[href], [role="tab"]):active {
-    scale: 0.975;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    :where(button:enabled, nav a[href], [role="tab"]):hover {
-      translate: 0 -2px;
-      transition: translate 200ms cubic-bezier(0.2, 0.85, 0.25, 1.35);
-    }
-  }
-  @supports (animation-timeline: view()) {
-    :where(.page-heading, .table-wrap) {
-      animation: reel-arrive linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 65%;
-    }
-    :where(.page-heading, .table-wrap):nth-child(3n + 2) {
-      animation-range-end: entry 80%;
-    }
-    :where(.page-heading, .table-wrap):nth-child(3n) {
-      animation-range-end: entry 95%;
-    }
-    :where(.page-heading, .table-wrap):focus-within {
-      animation: none;
-    }
-  }
+
+button.density-switch::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 0.85em;
+  margin-inline-end: 0.5em;
+  background: repeating-linear-gradient(
+    currentColor 0 2px,
+    transparent 2px 6px
+  );
 }
-@keyframes reel-arrive {
-  from {
-    opacity: 0.78;
-    translate: 0 10px;
-  }
-  to {
-    opacity: 1;
-    translate: 0 0;
-  }
+button.density-switch[aria-pressed="true"]::before {
+  background: repeating-linear-gradient(
+    currentColor 0 1px,
+    transparent 1px 3px
+  );
 }
 
 button.density-switch {
