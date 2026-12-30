@@ -3,8 +3,10 @@
     "target": "ES2022",
     "strict": true,
     "noUncheckedIndexedAccess": true,
-    "outFile": "assets/app.js",
-    "noEmitOnError": true
+    "noEmitOnError": true,
+    "outDir": "assets"
   },
-  "files": ["app.ts"]
+  "files": [
+    "app.ts"
+  ]
 }

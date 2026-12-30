@@ -27,7 +27,7 @@ jobs:
           node-version: 24
       - uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version: '3.12'
+          python-version: '3.13'
       - name: Install system verification utilities
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - run: uv sync --frozen
