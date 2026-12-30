@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CampusOS · Brutalist Roll-Call Console</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="wrap">
+    <header class="head">
+      <div class="tag">CAMPUSOS · LAN EDITION</div>
+      <h1>BRUTALIST CAMPUS</h1>
+    </header>
+
+    <div class="screens">
+      <!-- Screen 1 -->
+      <section class="panel p-hero">
+        <div class="bar-top"><span>CAMPUS</span><span>NODE 01</span></div>
+        <h2 class="big">ATTEND.<br>RECORD.<br>SYNC.</h2>
+        <div class="black-strip">OFFLINE LAN READY · 100%</div>
+        <p class="p-copy">Zero cloud dependency. Instant classroom roll call with stark high-contrast legibility.</p>
+        <div class="yellow-box">SECTION CS-301</div>
+      </section>
+
+      <!-- Screen 2: Interactive Roll Call -->
+      <section class="panel">
+        <div class="bar-top"><span>ROLL CALL</span><span id="liveCount">4 / 5 P</span></div>
+        <div id="roster" class="roster"></div>
+      </section>
+
+      <!-- Screen 3: Commit Summary -->
+      <section class="panel p-summary">
+        <div class="bar-top"><span>QUEUE</span><span id="queueTag">READY</span></div>
+        <div class="sum-row"><span>PRESENT</span><strong id="sumP">4</strong></div>
+        <div class="sum-row"><span>LATE</span><strong id="sumL">1</strong></div>
+        <div class="sum-row"><span>ABSENT</span><strong id="sumA">0</strong></div>
+        <button id="commitBtn" class="commit-btn" type="button">COMMIT ROLL CALL</button>
+        <div id="statusBox" class="status-box" aria-live="polite">Awaiting local sync confirmation.</div>
+      </section>
+    </div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
