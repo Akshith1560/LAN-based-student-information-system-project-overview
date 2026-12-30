@@ -290,6 +290,16 @@ function dataTable(
     tbody.append(tr);
   }
   table.append(tbody);
+  if (rows.length > 5) {
+    const toggle = el("button", "Compact rows", "density-switch");
+    toggle.type = "button";
+    toggle.setAttribute("aria-pressed", "false");
+    toggle.onclick = () => {
+      const compact = table.classList.toggle("compact-rows");
+      toggle.setAttribute("aria-pressed", String(compact));
+    };
+    parent.append(toggle);
+  }
   wrap.append(table);
   parent.append(wrap);
   return table;
