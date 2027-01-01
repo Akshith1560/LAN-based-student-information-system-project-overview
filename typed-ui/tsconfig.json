@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "types": [],
+    "target": "ES2022",
+    "module": "none",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "noEmitOnError": true,
+    "alwaysStrict": false,
+    "skipLibCheck": true,
+    "outFile": "compiled.js"
+  },
+  "files": [
+    "source.ts"
+  ]
+}

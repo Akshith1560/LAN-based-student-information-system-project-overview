@@ -1,0 +1,1 @@
+Edit source.ts for the browser code identified in target.json. With Node 24 and TypeScript 5.9.3 on PATH, run `node typed-ui/build.mts` at the repository root. Commit generated output alongside source. Run `node typed-ui/build.mts --check` to detect stale output.
