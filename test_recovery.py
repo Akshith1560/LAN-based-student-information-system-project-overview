@@ -1,6 +1,7 @@
 import importlib
 import os
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -13,6 +14,10 @@ except ModuleNotFoundError:  # pragma: no cover
 
 _flock = getattr(fcntl, "flock", None)
 _LOCK_EX = getattr(fcntl, "LOCK_EX", 0)
+
+REPO_ROOT = Path(__file__).resolve().parent
+BACKUP_SH = str(REPO_ROOT / "ops" / "backup.sh")
+RESTORE_SH = str(REPO_ROOT / "ops" / "restore.sh")
 
 
 def test_freshness(tmp_path):
@@ -41,7 +46,7 @@ def test_backup_lock(tmp_path):
     with (tmp_path / ".sis.lock").open("w") as lock:
         _flock(lock, _LOCK_EX)
         result = subprocess.run(
-            ["bash", "ops/backup.sh"],
+            ["bash", BACKUP_SH],
             env={**os.environ, "BACKUP_DIR": str(tmp_path), "RECIPIENT": "A" * 40},
             capture_output=True,
             check=False,
@@ -55,7 +60,7 @@ def test_invalid_restore_target(tmp_path):
     path.touch()
     for name in ["sis", "sis_restore_" + "a" * 60, "sis_restore_bad name"]:
         result = subprocess.run(
-            ["bash", "ops/restore.sh", path],
+            ["bash", RESTORE_SH, path],
             env={**os.environ, "RESTORE_DB": name},
             capture_output=True,
             check=False,
@@ -66,7 +71,7 @@ def test_invalid_restore_target(tmp_path):
 def test_backup_db_failure_does_not_publish(tmp_path):
     # A nonexistent named container makes pg_dump fail before producing an archive.
     result = subprocess.run(
-        ["bash", "ops/backup.sh"],
+        ["bash", BACKUP_SH],
         env={
             **os.environ,
             "BACKUP_DIR": str(tmp_path),
@@ -77,7 +82,8 @@ def test_backup_db_failure_does_not_publish(tmp_path):
         capture_output=True,
         check=False,
     )
-    assert result.returncode != 0
+    assert result.returncode not in (0, 127)
+    assert b"No such file or directory" not in result.stderr
     assert not list(tmp_path.glob("*.dump.gpg")) and not list(
         tmp_path.glob(".incomplete.*")
     )
@@ -174,7 +180,7 @@ def test_backup_publishes_private_encrypted_snapshot(tmp_path):
 
     env, _ = _recovery_test_env(tmp_path, b"unused")
     result = subprocess.run(
-        ["bash", "ops/backup.sh"], capture_output=True, text=True, env=env, check=False
+        ["bash", BACKUP_SH], capture_output=True, text=True, env=env, check=False
     )
     assert result.returncode == 0, result.stderr
     archive = tmp_path / result.stdout.strip().split("/")[-1]
@@ -192,7 +198,7 @@ def test_restore_rejects_non_archive_before_creating_database(tmp_path):
     source = tmp_path / "synthetic.dump.gpg"
     source.write_bytes(b"synthetic encrypted input")
     result = subprocess.run(
-        ["bash", "ops/restore.sh", str(source)],
+        ["bash", RESTORE_SH, str(source)],
         capture_output=True,
         text=True,
         env=env,
@@ -211,7 +217,7 @@ def test_restore_drops_new_database_after_restore_failure(tmp_path):
     source = tmp_path / "synthetic.dump.gpg"
     source.write_bytes(b"synthetic encrypted input")
     result = subprocess.run(
-        ["bash", "ops/restore.sh", str(source)],
+        ["bash", RESTORE_SH, str(source)],
         capture_output=True,
         text=True,
         env=env,
@@ -235,7 +241,7 @@ def test_restore_reconciles_valid_synthetic_snapshot(tmp_path):
     source = tmp_path / "synthetic.dump.gpg"
     source.write_bytes(b"synthetic encrypted input")
     result = subprocess.run(
-        ["bash", "ops/restore.sh", str(source)],
+        ["bash", RESTORE_SH, str(source)],
         capture_output=True,
         text=True,
         env=env,
