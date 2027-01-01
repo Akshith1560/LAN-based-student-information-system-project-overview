@@ -1,0 +1,40 @@
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;background:#ffffff;color:#000000;font-family:"Arial Black",Inter,ui-sans-serif,system-ui,sans-serif;padding:24px 18px}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+.head{border:4px solid #000;padding:18px 22px;background:#ffe600;box-shadow:8px 8px 0 #000;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.tag{font-size:12px;background:#000;color:#fff;padding:5px 10px;letter-spacing:.1em}
+.head h1{font-size:clamp(24px,4vw,40px);letter-spacing:-.04em}
+
+.screens{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.panel{border:4px solid #000;background:#fff;box-shadow:7px 7px 0 #000;display:flex;flex-direction:column}
+.bar-top{display:flex;justify-content:space-between;background:#000;color:#fff;padding:10px 14px;font-size:12px;letter-spacing:.1em}
+.p-hero{justify-content:space-between}
+.big{font-size:44px;line-height:.94;padding:20px 16px 10px;letter-spacing:-.04em}
+.black-strip{background:#000;color:#ffe600;padding:8px 16px;font-size:12px;letter-spacing:.08em}
+.p-copy{padding:16px;font-family:Inter,ui-sans-serif,sans-serif;font-weight:700;font-size:13.5px;line-height:1.45}
+.yellow-box{margin:0 16px 16px;border:3px solid #000;background:#ffe600;text-align:center;padding:12px;font-size:14px}
+
+.roster{display:flex;flex-direction:column;padding:12px;gap:10px}
+.stu{display:flex;justify-content:space-between;align-items:center;border:3px solid #000;padding:8px 10px;gap:8px;font-size:13px}
+.stu-name{font-family:Inter,sans-serif;font-weight:800}
+.tog-grp{display:flex;gap:4px}
+.tog{
+  width:28px;height:28px;border:2px solid #000;background:#fff;color:#000;font-weight:900;cursor:pointer;font-size:12px;
+}
+.tog.on-P{background:#ffe600}
+.tog.on-L{background:#000;color:#ffe600}
+.tog.on-A{background:#ff2e4c;color:#fff}
+
+.p-summary{padding-bottom:16px}
+.sum-row{display:flex;justify-content:space-between;padding:16px;border-bottom:3px solid #000;font-size:14px}
+.sum-row strong{font-size:26px}
+.commit-btn{
+  margin:18px 16px 10px;border:3px solid #000;background:#ffe600;color:#000;
+  padding:14px;font-size:14px;font-weight:900;cursor:pointer;letter-spacing:.05em;
+  box-shadow:4px 4px 0 #000;transition:transform .12s,box-shadow .12s;
+}
+.commit-btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 #000}
+.status-box{margin:0 16px;padding:10px;border:2px dashed #000;font-family:ui-monospace,monospace;font-size:12px;font-weight:700}
+
+@media (max-width:860px){.screens{grid-template-columns:1fr}}
