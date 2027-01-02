@@ -60,9 +60,7 @@ body {
   display: flex;
   flex-direction: column;
   color: var(--color-ink);
-  background:
-    radial-gradient(ellipse at 12% -12%, #e6f1ef 0, transparent 34rem),
-    var(--color-bg);
+  background: radial-gradient(ellipse at 12% -12%, #e6f1ef 0, transparent 34rem), var(--color-bg);
 }
 
 button,
@@ -88,8 +86,7 @@ header {
   gap: var(--space-5);
   min-height: 76px;
   padding: 12px max(24px, calc((100vw - var(--container)) / 2));
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--color-line) 85%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-line) 85%, transparent);
   background: color-mix(in srgb, var(--color-paper) 94%, transparent);
   box-shadow: 0 2px 14px #182c3208;
   backdrop-filter: blur(16px);
@@ -512,8 +509,7 @@ select:disabled {
   min-height: 380px;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 78% 92%, #4b967d 0, transparent 40%),
-    linear-gradient(145deg, #155e53, #103d3d 78%);
+    radial-gradient(ellipse at 78% 92%, #4b967d 0, transparent 40%), linear-gradient(145deg, #155e53, #103d3d 78%);
   color: #fff;
 }
 
@@ -920,9 +916,7 @@ footer strong {
   }
 
   body {
-    background:
-      radial-gradient(ellipse at 12% -12%, #1d3535 0, transparent 34rem),
-      var(--color-bg);
+    background: radial-gradient(ellipse at 12% -12%, #1d3535 0, transparent 34rem), var(--color-bg);
   }
 
   header {
@@ -954,8 +948,7 @@ footer strong {
 
   .art {
     background:
-      radial-gradient(ellipse at 78% 92%, #397864 0, transparent 40%),
-      linear-gradient(145deg, #174e48, #102e32 78%);
+      radial-gradient(ellipse at 78% 92%, #397864 0, transparent 40%), linear-gradient(145deg, #174e48, #102e32 78%);
   }
 
   #error:not(:empty) {
